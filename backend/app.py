@@ -1,3 +1,6 @@
+import eventlet
+eventlet.monkey_patch()
+
 import os
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -14,7 +17,8 @@ socketio = SocketIO(
     cors_allowed_origins="*",
     async_mode="eventlet",
     ping_timeout=30,
-    ping_interval=10
+    ping_interval=10,
+    websocket=True
 )
 
 # -------------------------------------------------------------------
