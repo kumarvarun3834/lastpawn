@@ -25,8 +25,5 @@ This backend is packaged as a Docker container configured for **Hugging Face Spa
 - **Engine**: Stockfish Linux x86_64 C++ UCI binary (`python-chess`)
 
 ### Endpoints
-- `GET /` — API Status & Metadata
-- `GET /health` — Server Health Check
-- `POST /api/v1/bot/move` — Bot move calculation
-- `POST /api/v1/analyze` — Post-game PGN analysis
-- `WS /socket.io/` — WebSocket PvP match relay
+- **Admin UI**: Available at your Space URL (`https://huggingface.co/spaces/Tempo127/lastpawn`)
+- **API Base URL**: `https://tempo127-lastpawn.hf.space`
