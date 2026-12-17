@@ -92,7 +92,6 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
 
     final pieceAtSquare = board.getPiece(square);
 
-    // If square already selected, check if tapping target move
     if (selectedSquare != null) {
       final matchingMove = legalMovesForSelected.firstWhere(
         (m) => m.to == square,
@@ -105,7 +104,6 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
       );
 
       if (matchingMove.from.isValid) {
-        // Execute Move
         setState(() {
           board.makeMove(matchingMove);
           selectedSquare = null;
@@ -115,7 +113,6 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
             isFlipped = board.currentTurn == PieceColor.black;
           }
 
-          // Check for Game End
           final status = board.getGameStatus();
           if (status != GameStatus.active) {
             gameStatus = status;
@@ -134,7 +131,6 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
       }
     }
 
-    // Select piece of active color
     if (pieceAtSquare != null && pieceAtSquare.color == board.currentTurn) {
       setState(() {
         selectedSquare = square;
@@ -238,47 +234,260 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            // Top Player Header
-            PlayerHeaderWidget(
-              color: isFlipped ? PieceColor.white : PieceColor.black,
-              timeSeconds: isFlipped ? whiteTimeSeconds : blackTimeSeconds,
-              isActive: isFlipped ? isWhiteTurn : !isWhiteTurn,
-              capturedPieces: isFlipped
-                  ? board.capturedBlackPieces
-                  : board.capturedWhitePieces,
-            ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWideScreen = constraints.maxWidth >= 800;
 
-            const Spacer(),
+            if (isWideScreen) {
+              // Web / Desktop / Tablet Side-by-Side Responsive Layout
+              return Row(
+                children: [
+                  // Left Side: Chessboard & Player Headers
+                  Expanded(
+                    flex: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          PlayerHeaderWidget(
+                            color: isFlipped
+                                ? PieceColor.white
+                                : PieceColor.black,
+                            timeSeconds: isFlipped
+                                ? whiteTimeSeconds
+                                : blackTimeSeconds,
+                            isActive: isFlipped ? isWhiteTurn : !isWhiteTurn,
+                            capturedPieces: isFlipped
+                                ? board.capturedBlackPieces
+                                : board.capturedWhitePieces,
+                          ),
+                          const SizedBox(height: 12),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 520),
+                            child: ChessBoardWidget(
+                              board: board,
+                              selectedSquare: selectedSquare,
+                              legalMovesForSelected: legalMovesForSelected,
+                              isFlipped: isFlipped,
+                              inCheck: inCheck,
+                              onSquareTapped: _onSquareTapped,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          PlayerHeaderWidget(
+                            color: isFlipped
+                                ? PieceColor.black
+                                : PieceColor.white,
+                            timeSeconds: isFlipped
+                                ? blackTimeSeconds
+                                : whiteTimeSeconds,
+                            isActive: isFlipped ? !isWhiteTurn : isWhiteTurn,
+                            capturedPieces: isFlipped
+                                ? board.capturedWhitePieces
+                                : board.capturedBlackPieces,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
-            // Interactive Chessboard Widget
-            ChessBoardWidget(
-              board: board,
-              selectedSquare: selectedSquare,
-              legalMovesForSelected: legalMovesForSelected,
-              isFlipped: isFlipped,
-              inCheck: inCheck,
-              onSquareTapped: _onSquareTapped,
-            ),
+                  // Right Side: Sidebar Panel with Controls & Move Log
+                  Expanded(
+                    flex: 2,
+                    child: Container(
+                      margin: const EdgeInsets.all(16.0),
+                      padding: const EdgeInsets.all(20.0),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceDark,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.gold.withAlpha(60)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'MATCH PANEL',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.gold,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isWhiteTurn
+                                      ? AppColors.ivory
+                                      : AppColors.surfaceCard,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: AppColors.gold),
+                                ),
+                                child: Text(
+                                  isWhiteTurn ? 'White Turn' : 'Black Turn',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: isWhiteTurn
+                                        ? Colors.black
+                                        : AppColors.gold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
 
-            const Spacer(),
+                          const SizedBox(height: 16),
+                          const Divider(color: Colors.white12),
+                          const SizedBox(height: 12),
 
-            // Bottom Player Header
-            PlayerHeaderWidget(
-              color: isFlipped ? PieceColor.black : PieceColor.white,
-              timeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
-              isActive: isFlipped ? !isWhiteTurn : isWhiteTurn,
-              capturedPieces: isFlipped
-                  ? board.capturedWhitePieces
-                  : board.capturedBlackPieces,
-            ),
+                          const Text(
+                            'MOVE HISTORY',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.ivoryMuted,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
 
-            const SizedBox(height: 8),
+                          const SizedBox(height: 8),
 
-            // Move History & SAN Strip
-            MoveHistoryStrip(moveHistory: board.moveHistory),
-          ],
+                          // Scrollable Vertical Move History Table
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.backgroundDark,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: ListView.builder(
+                                itemCount: (board.moveHistory.length + 1) ~/ 2,
+                                itemBuilder: (context, index) {
+                                  final moveNum = index + 1;
+                                  final whiteMove =
+                                      board.moveHistory[index * 2].san;
+                                  final blackMove =
+                                      (index * 2 + 1 < board.moveHistory.length)
+                                      ? board.moveHistory[index * 2 + 1].san
+                                      : '';
+
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4.0,
+                                      horizontal: 8.0,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 32,
+                                          child: Text(
+                                            '$moveNum.',
+                                            style: const TextStyle(
+                                              color: AppColors.gold,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            whiteMove,
+                                            style: const TextStyle(
+                                              color: AppColors.ivory,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            blackMove,
+                                            style: const TextStyle(
+                                              color: AppColors.ivory,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // Action Controls
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () {
+                                    setState(() {
+                                      isFlipped = !isFlipped;
+                                    });
+                                  },
+                                  icon: const Icon(Icons.flip_camera_android),
+                                  label: const Text('Flip Board'),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: _resetGame,
+                                  icon: const Icon(Icons.replay),
+                                  label: const Text('Restart'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            // Mobile Portrait Layout
+            return Column(
+              children: [
+                PlayerHeaderWidget(
+                  color: isFlipped ? PieceColor.white : PieceColor.black,
+                  timeSeconds: isFlipped ? whiteTimeSeconds : blackTimeSeconds,
+                  isActive: isFlipped ? isWhiteTurn : !isWhiteTurn,
+                  capturedPieces: isFlipped
+                      ? board.capturedBlackPieces
+                      : board.capturedWhitePieces,
+                ),
+                const Spacer(),
+                ChessBoardWidget(
+                  board: board,
+                  selectedSquare: selectedSquare,
+                  legalMovesForSelected: legalMovesForSelected,
+                  isFlipped: isFlipped,
+                  inCheck: inCheck,
+                  onSquareTapped: _onSquareTapped,
+                ),
+                const Spacer(),
+                PlayerHeaderWidget(
+                  color: isFlipped ? PieceColor.black : PieceColor.white,
+                  timeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
+                  isActive: isFlipped ? !isWhiteTurn : isWhiteTurn,
+                  capturedPieces: isFlipped
+                      ? board.capturedWhitePieces
+                      : board.capturedBlackPieces,
+                ),
+                const SizedBox(height: 8),
+                MoveHistoryStrip(moveHistory: board.moveHistory),
+              ],
+            );
+          },
         ),
       ),
     );
