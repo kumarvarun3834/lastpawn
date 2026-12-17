@@ -1,18 +1,22 @@
-FROM alpine:latest
+FROM python:3.11-slim
 
-# Install dependencies needed for PocketBase
-RUN apk add --no-cache ca-certificates unzip wget
+# Install Stockfish engine and system build dependencies
+RUN apt-get update && apt-get install -y \
+    stockfish \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Download PocketBase (v0.22.6)
-ARG PB_VERSION=0.22.6
-RUN wget https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip \
-    && unzip pocketbase_${PB_VERSION}_linux_amd64.zip \
-    && rm pocketbase_${PB_VERSION}_linux_amd64.zip
+WORKDIR /app
 
-# Create a data directory for persistent storage on Hugging Face Spaces
-RUN mkdir -p /data
+# Copy dependency specifications and install
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
+# Copy application source code
+COPY . .
+
+# Hugging Face Spaces default HTTP port is 7860
 EXPOSE 7860
 
-# Start PocketBase listening on 0.0.0.0:7860 with persistent data directory /data
-CMD ["./pocketbase", "serve", "--http=0.0.0.0:7860", "--dir=/data"]
+# Run Flask-SocketIO server with Eventlet WSGI worker
+CMD ["gunicorn", "--worker-class", "eventlet", "-w", "1", "--bind", "0.0.0.0:7860", "app:app"]

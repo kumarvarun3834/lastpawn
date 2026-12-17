@@ -1,5 +1,5 @@
 ---
-title: Last Pawn Backend
+title: Last Pawn Flask Backend
 emoji: ♟️
 colorFrom: blue
 colorTo: indigo
@@ -7,10 +7,26 @@ sdk: docker
 pinned: false
 ---
 
-# Last Pawn Backend (PocketBase)
+# ♟️ Last Pawn Backend (Python Flask + Stockfish)
 
-Real-time backend for **Last Pawn** providing authentication, game state storage, and WebSocket/real-time synchronization.
+Real-time backend microservice for **Last Pawn** providing:
+- **Real-Time PvP WebSockets**: Sub-10ms in-memory move relay and match state management.
+- **Stockfish Bot Engine**: Multi-difficulty computer bot moves (`POST /api/v1/bot/move`).
+- **Post-Game Match Analysis**: Stockfish centipawn loss (CPL) and move classification (`POST /api/v1/analyze`).
+- **Rate-Limiting & Quotas**: Built-in daily analysis quotas to protect server capacity.
 
-## Access
-- **Admin UI**: Available at your Space URL (`https://huggingface.co/spaces/Tempo127/chessly/_/`)
-- **API Base URL**: `https://tempo127-chessly.hf.space`
+---
+
+## 🚀 Hugging Face Spaces Deployment
+
+This backend is packaged as a Docker container configured for **Hugging Face Spaces**:
+- **Port**: `7860`
+- **WSGI / Async Engine**: `Gunicorn` + `Eventlet` (Flask-SocketIO)
+- **Engine**: Stockfish Linux x86_64 C++ UCI binary (`python-chess`)
+
+### Endpoints
+- `GET /` — API Status & Metadata
+- `GET /health` — Server Health Check
+- `POST /api/v1/bot/move` — Bot move calculation
+- `POST /api/v1/analyze` — Post-game PGN analysis
+- `WS /socket.io/` — WebSocket PvP match relay
