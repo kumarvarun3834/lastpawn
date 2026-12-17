@@ -1,6 +1,6 @@
 # ⚔️ Player vs Player (PvP) System Specification
 
-The PvP system is the foundational module of **Last Pawn**, enabling both offline same-device competition and online real-time multiplayer.
+The PvP system is the core gameplay module of **Last Pawn**, enabling both offline same-device competition and online real-time multiplayer.
 
 ---
 
@@ -12,71 +12,56 @@ Local Pass & Play allows two human players to play on a single shared device scr
 ### Features
 - **Alternating Turn Enforcement**: Input is locked for the non-active player's pieces.
 - **Clock Manager**: Two independent timers (White and Black) counting down based on the selected time format (e.g., Blitz `3|2`, Rapid `10|0`, Custom).
-- **Captured Piece Tracker**: Displays material count and point lead (e.g., `+3` for White) at the top/bottom player headers.
+- **Captured Piece Tracker**: Displays material count and score differential at the player headers.
 - **Board Orientation Options**:
   - *Fixed View*: White remains at the bottom throughout the match.
   - *Auto-Flip View*: The board rotates 180 degrees automatically at the end of each turn.
 
 ---
 
-## 2. Online Multiplayer Mode
+## 2. Online Multiplayer Mode Architecture
 
-### Overview
-Online PvP enables remote players to connect via room codes and play in real time with synchronized game state.
+### Hybrid In-Memory WebSockets + Firebase Archive
 
-### Firestore Database Schema
+To deliver ultra-low latency while keeping database operations completely free:
 
-To minimize database writes and stay well within free-tier quotas (50,000 reads / 20,000 writes daily), each match is stored as a single lightweight document in the `matches` collection.
+1. **Live Gameplay (HF Space WebSockets)**:
+   - Match creation (`PAWN-892134`), player joining, FEN moves, and live clocks run **100% in-memory** on the Hugging Face Space Node.js/C++ WebSocket microservice.
+   - Zero database reads or writes occur while players are moving.
+2. **Match Archive (Firebase Firestore)**:
+   - Only when a match ends (Checkmate, Resignation, Timeout), **1 single archive record** is written to Firestore for historical replays and match stats.
 
-#### Document Path: `/matches/{matchId}`
+---
+
+## 3. Firestore Match Archive Schema
+
+#### Collection: `/archives/{matchId}`
 
 ```json
 {
-  "matchId": "Pawn-789234",
-  "status": "active",
-  "createdById": "user_white_abc",
-  "whitePlayer": {
-    "uid": "user_white_abc",
-    "displayName": "GrandmasterX",
-    "connected": true
-  },
-  "blackPlayer": {
-    "uid": "user_black_xyz",
-    "displayName": "KnightRider",
-    "connected": true
-  },
-  "currentTurn": "W",
-  "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
-  "lastMove": {
-    "from": "e2",
-    "to": "e4",
-    "san": "e4"
-  },
-  "clocks": {
-    "whiteTimeMs": 600000,
-    "blackTimeMs": 600000,
-    "lastTurnTimestamp": 1765980000000
-  },
-  "winner": null,
-  "endReason": null
+  "matchId": "PAWN-892134",
+  "playedAt": 1765980000000,
+  "whitePlayer": "GrandmasterX",
+  "blackPlayer": "KnightRider",
+  "winner": "white",
+  "endReason": "checkmate",
+  "totalMoves": 34,
+  "finalFen": "r1bqkb1r/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+  "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O Nf6 ...",
+  "durationSeconds": 482
 }
 ```
 
 ---
 
-## 3. Room Lifecycle & State Machine
+## 4. Room State Machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> LOBBY_CREATED: Host generates 6-digit code
-    LOBBY_CREATED --> MATCH_ACTIVE: Opponent enters code & joins
-    MATCH_ACTIVE --> TURN_WHITE: White's turn
-    TURN_WHITE --> TURN_BLACK: White plays legal move
-    TURN_BLACK --> TURN_WHITE: Black plays legal move
-    MATCH_ACTIVE --> GAME_OVER: Checkmate / Resignation / Timeout / Draw
-    GAME_OVER --> [*]
+    [*] --> IN_MEMORY_LOBBY: Host generates 6-digit code via WS
+    IN_MEMORY_LOBBY --> MATCH_ACTIVE: Opponent joins via WS
+    MATCH_ACTIVE --> IN_MEMORY_GAMEPLAY: Real-Time WS Move Exchange
+    IN_MEMORY_GAMEPLAY --> GAME_OVER: Checkmate / Resignation / Timeout
+    GAME_OVER --> FIREBASE_ARCHIVE: Write single archive record
+    FIREBASE_ARCHIVE --> [*]
 ```
-
-### Connection & Disconnect Handling
-- **Heartbeat Listener**: Monitors `connected` status. If a player disconnects, a 30-second reconnection timer begins before declaring victory by abandonment.
-- **Latency Compensation**: Clocks are recalculated using server timestamps (`lastTurnTimestamp`) to eliminate client-side lag exploitation.

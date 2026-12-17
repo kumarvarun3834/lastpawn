@@ -6,7 +6,7 @@ This document details the architectural structure, design patterns, and data flo
 
 ## 1. Architectural Philosophy
 
-Last Pawn follows **Clean Architecture** principles structured by feature. This separation decouples UI presentation, business logic (game state & move validation), and external data services (Firebase PvP sync, Cloud Engine API).
+Last Pawn follows **Clean Architecture** principles structured by feature. This separation decouples UI presentation, business logic (game state & move validation), and external data services (WebSocket live engine/match service & Firebase archive).
 
 ```mermaid
 flowchart TD
@@ -23,53 +23,62 @@ flowchart TD
 
     subgraph DataLayer [Data Layer (Services & Repositories)]
         LocalRepo[Local Pass & Play Manager]
-        OnlineRepo[Firestore PvP Sync Service]
-        EngineRepo[Cloud UCI Bot Client]
+        WSRepo[HuggingFace WebSocket Client - Live PvP & Bot]
+        ArchiveRepo[Firebase Firestore Archive Service]
+    end
+
+    subgraph Cloud Backend Architecture
+        HFSpace[Hugging Face Space - Node.js/C++ WebSocket Engine]
+        Firebase[(Firebase Firestore - Match Archive Only)]
     end
 
     UI <--> Notifiers
     Notifiers <--> DomainLayer
     Notifiers <--> DataLayer
-    OnlineRepo <--> Firebase[(Firebase Firestore)]
-    EngineRepo <--> EngineServer[AWS / HuggingFace Microservice]
+    
+    WSRepo <-->|Real-Time WebSockets| HFSpace
+    ArchiveRepo -->|Single Write on Game Over| Firebase
 ```
 
 ---
 
-## 2. System Layers
+## 2. Real-Time & Storage Architecture
 
-### A. Core Domain (`lib/core/chess/`)
-- **Board State**: Represented internally via 8x8 piece grid, 64-bit Bitboards, or FEN strings.
-- **Move Validation**: Generates pseudo-legal moves, verifies check constraints, en passant, castling rights, and pawn promotion.
-- **Game Evaluator**: Determines game status (Active, Checkmate, Stalemate, Draw by 50-move rule or 3-fold repetition).
+### A. Live Gameplay (Hugging Face WebSockets)
+- **Zero Database Overhead**: Active matches exist 100% in-memory inside the Hugging Face Space microservice (`Map<RoomId, RoomState>`).
+- **Sub-10ms Latency**: Turn moves, room creation (`PAWN-123456`), and player clocks are broadcasted instantly over WebSockets.
+- **Bot Engine Integration**: Bot moves (C++ UCI engine) run on the same WebSocket microservice.
 
-### B. PvP Feature (`lib/features/pvp/`)
-- **Local PvP (`lib/features/pvp/local/`)**: Controls same-device play, alternating turns, auto-board rotation, and dual countdown timers.
-- **Online PvP (`lib/features/pvp/online/`)**: Manages room creation, 6-digit match codes, player seat assignment (White/Black), and lightweight FEN syncing via Firestore.
-
-### C. Bot Feature (`lib/features/bot/`)
-- **Cloud Client**: Emits asynchronous move queries (`POST /move`) containing current FEN and difficulty parameters to the remote C++ engine endpoint.
-- **Parser**: Parses standard UCI response strings (e.g. `bestmove e2e4`) into validated game moves.
+### B. Match Archive (Firebase Firestore)
+- **Zero Writes During Gameplay**: No database reads/writes occur while pieces are being moved.
+- **Single Archive Write**: Only when a game finishes (Checkmate, Stalemate, Resignation, Timeout), a single match summary JSON (PGN, moves, duration, winner) is written to Firestore for historical replays and stats.
 
 ---
 
 ## 3. Real-Time Data Flow
 
-### Online PvP Move Synchronization Flow
-
 ```mermaid
 sequenceDiagram
     autonumber
     participant P1 as Player 1 (White)
-    participant FS as Firestore Room Doc
+    participant WS as HF Space WebSockets (In-Memory)
     participant P2 as Player 2 (Black)
+    participant FS as Firebase Firestore (Archive)
 
-    P1->>P1: Select & execute legal move
-    P1->>P1: Update local board state
-    P1->>FS: Write update { fen, lastMove, turn: "B" }
-    FS-->>P2: Snapshot stream triggers
-    P2->>P2: Validate and render move animation
-    P2->>P2: Start Black player clock
+    P1->>WS: Connect & Create Room (PAWN-892134)
+    P2->>WS: Join Room (PAWN-892134)
+    
+    loop Live Gameplay (In-Memory)
+        P1->>WS: Send Move { from: "e2", to: "e4", fen: "..." }
+        WS-->>P2: Relay Move { from: "e2", to: "e4", fen: "..." }
+        P2->>WS: Send Move { from: "e7", to: "e5", fen: "..." }
+        WS-->>P1: Relay Move { from: "e7", to: "e5", fen: "..." }
+    end
+
+    Note over P1,P2: Game Over (Checkmate)
+    WS-->>P1: Match Finished Event { winner: "W", reason: "checkmate" }
+    WS-->>P2: Match Finished Event { winner: "W", reason: "checkmate" }
+    P1->>FS: Write Match Archive { pgn, moves, duration, winner }
 ```
 
 ---
@@ -79,18 +88,13 @@ sequenceDiagram
 ```text
 lib/
 ├── core/
-│   ├── chess/
-│   │   ├── models/        # Board, Piece, Move, Square, Color
-│   │   ├── engine/        # Move generator, FEN parser, Rules
-│   │   └── constants/     # Piece values, initial FEN, board metrics
-│   ├── theme/             # AppTheme, Colors (Gold/Ivory/Dark), Typography
-│   └── utils/             # Sound effects, haptics, algebraic notation formatters
-├── features/
-│   ├── home/              # Splash & Mode Selection Dashboard
-│   ├── pvp/
-│   │   ├── presentation/  # BoardWidget, PlayerCard, MoveHistory, TimerWidget
-│   │   ├── local/         # Local PvP Game Controller & State
-│   │   └── online/        # Online Matchmaking & Firestore Repository
-│   └── bot/               # Bot difficulty selector & API Service Client
-└── main.dart              # Application entrypoint & ProviderScope setup
+│   ├── engine/                # Pure Dart Chess Engine & Rules
+│   │   ├── models/            # Piece, BoardSquare, ChessMove, GameStatus
+│   │   └── chess_board.dart   # Move generator, FEN parser, Rules
+│   └── theme/                 # AppTheme, Colors (Gold/Ivory/Dark)
+├── screens/                   # UI Presentation Layer
+│   ├── dashboard/             # Mode Selector Dashboard
+│   └── pvp/
+│       └── local/             # Pass & Play UI & Widgets
+└── main.dart                  # Application entry point
 ```
