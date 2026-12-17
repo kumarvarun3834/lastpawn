@@ -8,8 +8,8 @@ This document outlines the cloud deployment architecture and zero-cost strategy 
 
 ```mermaid
 graph LR
-    FlutterApp[Flutter Client App] <-->|Real-Time WS (Live Moves & Bot)| HFSpace[Hugging Face Space - Node.js/C++ WS Microservice]
-    FlutterApp -->|Single Write on Game Over| Firestore[(Firebase Firestore Archive)]
+    FlutterApp["Flutter Client App"] <-->|Real-Time WS| HFSpace["Hugging Face Space - Node.js/C++ WS Microservice"]
+    FlutterApp -->|Single Write on Game Over| Firestore[("Firebase Firestore Archive")]
 ```
 
 ---

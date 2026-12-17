@@ -10,26 +10,26 @@ Last Pawn follows **Clean Architecture** principles structured by feature. This 
 
 ```mermaid
 flowchart TD
-    subgraph PresentationLayer [Presentation Layer (Flutter)]
-        UI[Widgets / Screens]
-        Notifiers[State Management / Riverpod / Notifiers]
+    subgraph PresentationLayer ["Presentation Layer (Flutter)"]
+        UI["Widgets / Screens"]
+        Notifiers["State Management / Riverpod / Notifiers"]
     end
 
-    subgraph DomainLayer [Domain Layer (Pure Dart)]
-        BoardModel[Chess Board Model]
-        MoveGen[Legal Move Generator]
-        Rules[Rule Engine & Game Status]
+    subgraph DomainLayer ["Domain Layer (Pure Dart)"]
+        BoardModel["Chess Board Model"]
+        MoveGen["Legal Move Generator"]
+        Rules["Rule Engine & Game Status"]
     end
 
-    subgraph DataLayer [Data Layer (Services & Repositories)]
-        LocalRepo[Local Pass & Play Manager]
-        WSRepo[HuggingFace WebSocket Client - Live PvP & Bot]
-        ArchiveRepo[Firebase Firestore Archive Service]
+    subgraph DataLayer ["Data Layer (Services & Repositories)"]
+        LocalRepo["Local Pass & Play Manager"]
+        WSRepo["HuggingFace WebSocket Client - Live PvP & Bot"]
+        ArchiveRepo["Firebase Firestore Archive Service"]
     end
 
-    subgraph Cloud Backend Architecture
-        HFSpace[Hugging Face Space - Node.js/C++ WebSocket Engine]
-        Firebase[(Firebase Firestore - Match Archive Only)]
+    subgraph CloudBackend ["Cloud Backend Architecture"]
+        HFSpace["Hugging Face Space - Node.js/C++ WebSocket Engine"]
+        Firebase[("Firebase Firestore - Match Archive Only")]
     end
 
     UI <--> Notifiers
