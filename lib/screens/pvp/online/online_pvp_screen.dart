@@ -1,0 +1,565 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/engine/chess_board.dart';
+import '../../../../core/engine/models/board_square.dart';
+import '../../../../core/engine/models/chess_move.dart';
+import '../../../../core/engine/models/piece.dart';
+import '../../../../core/services/pvp_socket_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../local/widgets/chess_board_widget.dart';
+import '../local/widgets/move_history_strip.dart';
+import '../local/widgets/player_header_widget.dart';
+
+class OnlinePvPScreen extends StatefulWidget {
+  const OnlinePvPScreen({super.key});
+
+  @override
+  State<OnlinePvPScreen> createState() => _OnlinePvPScreenState();
+}
+
+class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
+  final PvPSocketService _socketService = PvPSocketService();
+  final TextEditingController _joinCodeController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController(
+    text: 'Grandmaster',
+  );
+
+  late ChessBoard board;
+  BoardSquare? selectedSquare;
+  List<ChessMove> legalMovesForSelected = [];
+
+  // Room State
+  String? roomId;
+  PieceColor? myColor;
+  String opponentName = 'Opponent';
+  bool isInLobby = true;
+  bool isWaitingForOpponent = false;
+
+  // Timers
+  int whiteTimeSeconds = 600;
+  int blackTimeSeconds = 600;
+  Timer? gameTimer;
+  bool isGameActive = false;
+
+  final List<StreamSubscription> _subscriptions = [];
+
+  @override
+  void initState() {
+    super.initState();
+    board = ChessBoard();
+    _socketService.connect();
+    _listenToEvents();
+  }
+
+  void _listenToEvents() {
+    _subscriptions.add(
+      _socketService.onRoomCreated.listen((data) {
+        setState(() {
+          roomId = data['roomId'];
+          myColor = PieceColor.white;
+          isWaitingForOpponent = true;
+        });
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onRoomJoined.listen((data) {
+        setState(() {
+          roomId = data['roomId'];
+          myColor = PieceColor.black;
+          opponentName = data['opponentName'] ?? 'Host';
+        });
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onMatchStarted.listen((data) {
+        setState(() {
+          isInLobby = false;
+          isWaitingForOpponent = false;
+          isGameActive = true;
+          if (myColor == PieceColor.white) {
+            opponentName = data['blackPlayer'] ?? 'Black Player';
+          } else {
+            opponentName = data['whitePlayer'] ?? 'White Player';
+          }
+        });
+        _startTimer();
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onMoveRelayed.listen((data) {
+        setState(() {
+          board.loadFen(data['fen']);
+          selectedSquare = null;
+          legalMovesForSelected = [];
+        });
+
+        if (data['isCheckmate'] == true || data['isDraw'] == true) {
+          isGameActive = false;
+          gameTimer?.cancel();
+          final winner = data['winner'];
+          final message = winner == (myColor == PieceColor.white ? 'W' : 'B')
+              ? 'Victory! You Won 🎉'
+              : (winner == null ? 'Game Over: Draw' : 'Defeat! Opponent Won');
+          _showGameOverDialog(message);
+        }
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onOpponentDisconnected.listen((data) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Opponent disconnected! Waiting 30s grace period...'),
+            backgroundColor: AppColors.warning,
+          ),
+        );
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onError.listen((data) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(data['message'] ?? 'An error occurred'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }),
+    );
+  }
+
+  void _startTimer() {
+    gameTimer?.cancel();
+    gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!isGameActive) return;
+      setState(() {
+        if (board.currentTurn == PieceColor.white) {
+          if (whiteTimeSeconds > 0) whiteTimeSeconds--;
+        } else {
+          if (blackTimeSeconds > 0) blackTimeSeconds--;
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    gameTimer?.cancel();
+    for (var sub in _subscriptions) {
+      sub.cancel();
+    }
+    _socketService.dispose();
+    _joinCodeController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _onSquareTapped(BoardSquare square) {
+    if (!isGameActive || board.currentTurn != myColor) return;
+
+    final pieceAtSquare = board.getPiece(square);
+
+    if (selectedSquare != null) {
+      final dummyMove = ChessMove(
+        from: const BoardSquare(0, 0),
+        to: const BoardSquare(0, 0),
+        piece: const Piece(type: PieceType.pawn, color: PieceColor.white),
+        san: '',
+      );
+
+      final matchingMove = legalMovesForSelected.firstWhere(
+        (m) => m.to == square,
+        orElse: () => dummyMove,
+      );
+
+      if (matchingMove != dummyMove) {
+        final san = matchingMove.san;
+        board.makeMove(matchingMove);
+
+        // Send move to backend WebSocket
+        if (roomId != null) {
+          _socketService.sendMove(
+            roomId: roomId!,
+            san: san,
+            uci: matchingMove.toUci(),
+            fen: board.toFen(),
+          );
+        }
+
+        setState(() {
+          selectedSquare = null;
+          legalMovesForSelected = [];
+        });
+        return;
+      }
+    }
+
+    if (pieceAtSquare != null && pieceAtSquare.color == myColor) {
+      setState(() {
+        selectedSquare = square;
+        legalMovesForSelected = board.getLegalMoves(square);
+      });
+    } else {
+      setState(() {
+        selectedSquare = null;
+        legalMovesForSelected = [];
+      });
+    }
+  }
+
+  void _showGameOverDialog(String title) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: Text(
+          title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: AppColors.gold,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pop(context);
+            },
+            child: const Text(
+              'Back to Dashboard',
+              style: TextStyle(color: AppColors.gold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (isInLobby) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('ONLINE PVP LOBBY')),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 450),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceCard,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.gold.withAlpha(60)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.public, size: 56, color: AppColors.gold),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'ONLINE MULTIPLAYER',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.gold,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  TextField(
+                    controller: _nameController,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Your Display Name',
+                      labelStyle: const TextStyle(color: AppColors.ivoryMuted),
+                      prefixIcon: const Icon(
+                        Icons.person,
+                        color: AppColors.gold,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: AppColors.gold.withAlpha(80),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.gold),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  if (isWaitingForOpponent && roomId != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceDark,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.gold),
+                      ),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'ROOM CODE CREATED',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.ivoryMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SelectableText(
+                                roomId!,
+                                style: const TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.gold,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.copy,
+                                  color: AppColors.gold,
+                                ),
+                                onPressed: () {
+                                  Clipboard.setData(
+                                    ClipboardData(text: roomId!),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Room code copied!'),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.gold,
+                                ),
+                              ),
+                              SizedBox(width: 12),
+                              Text(
+                                'Waiting for opponent to join...',
+                                style: TextStyle(color: AppColors.ivoryMuted),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.add),
+                      label: const Text(
+                        'CREATE ROOM CODE',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () {
+                        _socketService.createRoom(
+                          displayName: _nameController.text.trim(),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    const Row(
+                      children: [
+                        Expanded(child: Divider(color: AppColors.ivoryMuted)),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'OR JOIN GAME',
+                            style: TextStyle(
+                              color: AppColors.ivoryMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: Divider(color: AppColors.ivoryMuted)),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    TextField(
+                      controller: _joinCodeController,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        letterSpacing: 1.5,
+                      ),
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        hintText: 'PAWN-123456',
+                        hintStyle: TextStyle(
+                          color: AppColors.ivoryMuted.withAlpha(100),
+                        ),
+                        labelText: 'Enter 6-Digit Room Code',
+                        labelStyle: const TextStyle(
+                          color: AppColors.ivoryMuted,
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.vpn_key,
+                          color: AppColors.gold,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: AppColors.gold.withAlpha(80),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.gold),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.gold,
+                        side: const BorderSide(color: AppColors.gold),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.login),
+                      label: const Text(
+                        'JOIN ROOM',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () {
+                        final code = _joinCodeController.text
+                            .trim()
+                            .toUpperCase();
+                        if (code.isNotEmpty) {
+                          _socketService.joinRoom(
+                            roomCode: code,
+                            displayName: _nameController.text.trim(),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final isMyTurn = (board.currentTurn == myColor);
+    final isFlipped = (myColor == PieceColor.black);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('ONLINE PVP ($roomId)'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.flag, color: Colors.redAccent),
+            tooltip: 'Resign Match',
+            onPressed: () => _showGameOverDialog('Resigned match'),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            PlayerHeaderWidget(
+              color: isFlipped ? PieceColor.white : PieceColor.black,
+              timeSeconds: isFlipped ? whiteTimeSeconds : blackTimeSeconds,
+              isActive: isFlipped
+                  ? (board.currentTurn == PieceColor.white)
+                  : (board.currentTurn == PieceColor.black),
+              capturedPieces: isFlipped
+                  ? board.capturedWhitePieces
+                  : board.capturedBlackPieces,
+            ),
+            Expanded(
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: 1.0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: ChessBoardWidget(
+                      board: board,
+                      selectedSquare: selectedSquare,
+                      legalMovesForSelected: legalMovesForSelected,
+                      isFlipped: isFlipped,
+                      inCheck: board.isInCheck(board.currentTurn),
+                      onSquareTapped: _onSquareTapped,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+              color: isMyTurn
+                  ? AppColors.gold.withAlpha(30)
+                  : AppColors.surfaceDark,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isMyTurn ? Icons.play_arrow : Icons.hourglass_top,
+                    color: isMyTurn ? AppColors.gold : AppColors.ivoryMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    isMyTurn ? 'YOUR TURN' : "OPPONENT'S TURN",
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isMyTurn ? AppColors.gold : AppColors.ivoryMuted,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            PlayerHeaderWidget(
+              color: isFlipped ? PieceColor.black : PieceColor.white,
+              timeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
+              isActive: isFlipped
+                  ? (board.currentTurn == PieceColor.black)
+                  : (board.currentTurn == PieceColor.white),
+              capturedPieces: isFlipped
+                  ? board.capturedBlackPieces
+                  : board.capturedWhitePieces,
+            ),
+            MoveHistoryStrip(moveHistory: board.moveHistory),
+          ],
+        ),
+      ),
+    );
+  }
+}

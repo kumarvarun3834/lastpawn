@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../bot/bot_screen.dart';
 import '../pvp/local/local_pvp_screen.dart';
+import '../pvp/online/online_pvp_screen.dart';
 import 'widgets/game_mode_card.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -135,14 +137,14 @@ class DashboardScreen extends StatelessWidget {
                                 title: 'Online Multiplayer',
                                 subtitle: 'Play 1v1 globally via room code or matchmaking',
                                 icon: Icons.public,
-                                badgeText: 'PHASE 2',
+                                badgeText: 'LIVE BACKEND',
                                 badgeColor: AppColors.gold,
                                 onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Online Multiplayer (Phase 2) is under construction.',
-                                      ),
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          const OnlinePvPScreen(),
                                     ),
                                   );
                                 },
@@ -152,17 +154,15 @@ class DashboardScreen extends StatelessWidget {
                             Expanded(
                               child: GameModeCard(
                                 title: 'Play vs Bot Engine',
-                                subtitle:
-                                    'Challenge custom C++ Neural Chess AI',
+                                subtitle: 'Challenge Stockfish Neural AI (Easy to GM)',
                                 icon: Icons.smart_toy_outlined,
-                                badgeText: 'PHASE 3',
-                                badgeColor: AppColors.warning,
+                                badgeText: 'STOCKFISH UCI',
+                                badgeColor: AppColors.gold,
                                 onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Bot Engine (Phase 3) is under construction.',
-                                      ),
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => const BotScreen(),
                                     ),
                                   );
                                 },
@@ -194,14 +194,14 @@ class DashboardScreen extends StatelessWidget {
                               title: 'Online Multiplayer',
                               subtitle: 'Play 1v1 globally via room code or matchmaking',
                               icon: Icons.public,
-                              badgeText: 'PHASE 2',
+                              badgeText: 'LIVE BACKEND',
                               badgeColor: AppColors.gold,
                               onTap: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Online Multiplayer (Phase 2) is under construction.',
-                                    ),
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const OnlinePvPScreen(),
                                   ),
                                 );
                               },
@@ -209,16 +209,16 @@ class DashboardScreen extends StatelessWidget {
                             const SizedBox(height: 16),
                             GameModeCard(
                               title: 'Play vs Bot Engine',
-                              subtitle: 'Challenge custom C++ Neural Chess AI',
+                              subtitle:
+                                  'Challenge Stockfish Neural AI (Easy to GM)',
                               icon: Icons.smart_toy_outlined,
-                              badgeText: 'PHASE 3',
-                              badgeColor: AppColors.warning,
+                              badgeText: 'STOCKFISH UCI',
+                              badgeColor: AppColors.gold,
                               onTap: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Bot Engine (Phase 3) is under construction.',
-                                    ),
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const BotScreen(),
                                   ),
                                 );
                               },

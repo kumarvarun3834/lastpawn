@@ -547,4 +547,58 @@ class ChessBoard {
     buffer.write(currentTurn == PieceColor.white ? ' w ' : ' b ');
     return buffer.toString();
   }
+
+  /// Parses FEN string and loads board position
+  void loadFen(String fen) {
+    grid = List.generate(8, (_) => List.filled(8, null));
+    final parts = fen.split(' ');
+    final rows = parts[0].split('/');
+
+    for (int r = 0; r < 8 && r < rows.length; r++) {
+      int col = 0;
+      for (int i = 0; i < rows[r].length; i++) {
+        final char = rows[r][i];
+        if (RegExp(r'[1-8]').hasMatch(char)) {
+          col += int.parse(char);
+        } else {
+          final isWhite = char == char.toUpperCase();
+          final lower = char.toLowerCase();
+          PieceType type;
+          switch (lower) {
+            case 'p':
+              type = PieceType.pawn;
+              break;
+            case 'n':
+              type = PieceType.knight;
+              break;
+            case 'b':
+              type = PieceType.bishop;
+              break;
+            case 'r':
+              type = PieceType.rook;
+              break;
+            case 'q':
+              type = PieceType.queen;
+              break;
+            case 'k':
+              type = PieceType.king;
+              break;
+            default:
+              type = PieceType.pawn;
+          }
+          if (col < 8) {
+            grid[r][col] = Piece(
+              type: type,
+              color: isWhite ? PieceColor.white : PieceColor.black,
+            );
+            col++;
+          }
+        }
+      }
+    }
+
+    if (parts.length > 1) {
+      currentTurn = (parts[1] == 'w') ? PieceColor.white : PieceColor.black;
+    }
+  }
 }

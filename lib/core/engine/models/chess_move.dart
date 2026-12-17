@@ -21,4 +21,9 @@ class ChessMove {
     this.isCastling = false,
     required this.san,
   });
+
+  String toUci() {
+    final promoChar = promotion != null ? promotion!.symbol.toLowerCase() : '';
+    return '${from.algebraic}${to.algebraic}$promoChar';
+  }
 }
