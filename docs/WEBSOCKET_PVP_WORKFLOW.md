@@ -1,6 +1,6 @@
 # ⚡ WebSocket PvP Workflow & Protocol Specification
 
-This document defines the complete real-time WebSocket protocol, message envelope format, in-memory state machine, and communication workflow for **Last Pawn**'s Online PvP mode.
+This document defines the complete real-time WebSocket protocol, message envelope format, in-memory state machine, 3-point move verification, and communication workflow for **Last Pawn**'s Online PvP mode.
 
 ---
 
@@ -8,7 +8,8 @@ This document defines the complete real-time WebSocket protocol, message envelop
 
 - **Zero-Latency In-Memory Relay**: All live match interactions (room joining, move validation, clock updates, draws, resignations) occur 100% in-memory within the Hugging Face Space WebSocket server.
 - **Zero Database Reads/Writes During Play**: No database queries are performed during a live match.
-- **Single Archive Event**: Upon match conclusion (`MATCH_ENDED`), the client writes 1 single summary payload to Firebase Firestore for history & replays.
+- **Single Archive Event**: Upon match conclusion (`MATCH_ENDED`), the server securely writes 1 single summary payload to Firebase Firestore for history & replays.
+- **3-Point Verification**: Every move is validated by the origin client, verified by the master server, and resynced by the receiver client.
 
 ---
 
@@ -34,7 +35,7 @@ All WebSocket messages exchanged between the Flutter client and the Hugging Face
 | --- | --- | --- |
 | `CREATE_ROOM` | Host requests creation of a new game room | `{ "timeControl": "10+0", "timeSeconds": 600, "incrementSeconds": 0 }` |
 | `JOIN_ROOM` | Opponent joins using a 6-digit room code | `{ "roomCode": "PAWN-892134", "displayName": "GrandmasterX" }` |
-| `MAKE_MOVE` | Active player submits a executed move | `{ "from": "e2", "to": "e4", "san": "e4", "fen": "...", "promotion": null }` |
+| `MAKE_MOVE` | Active player submits an executed move | `{ "from": "e2", "to": "e4", "san": "e4", "fen": "...", "promotion": null }` |
 | `OFFER_DRAW` | Player proposes a draw to opponent | `{}` |
 | `RESPOND_DRAW` | Opponent accepts or declines draw offer | `{ "accepted": true }` |
 | `RESIGN` | Player forfeits the match | `{}` |
@@ -59,7 +60,50 @@ All WebSocket messages exchanged between the Flutter client and the Hugging Face
 
 ---
 
-## 5. Complete Sequence Workflows
+## 5. 🛡️ 3-Point Move Verification Architecture
+
+To guarantee instant UI responsiveness while strictly enforcing anti-cheat security and move integrity, every move passes through 3 independent verification points:
+
+```mermaid
+flowchart LR
+    subgraph Point1 ["1. Client Pre-Check (Origin)"]
+        C1["Flutter App (Sender)"] -->|Verify in legalMoves| LocalCheck1["Instant Local Move"]
+    end
+
+    subgraph Point2 ["2. Master Server Check (HF Space)"]
+        LocalCheck1 -->|C2S: MAKE_MOVE| Server["WebSocket Server"]
+        Server -->|Verify turn, FEN & rules| ServerEval["Update Master State"]
+    end
+
+    subgraph Point3 ["3. Client Post-Check (Receiver)"]
+        ServerEval -->|S2C: MOVE_RELAYED| C2["Flutter App (Receiver)"]
+        C2 -->|Verify local FEN vs payload| LocalCheck2["Animate Opponent Move"]
+    end
+```
+
+### Verification Breakdown
+
+1. **Point 1: Client-Side Pre-Move Check (Origin Device)**
+   - **Where**: Sender's Flutter Client (`lib/core/engine/chess_board.dart`).
+   - **What**: When a player taps a piece, the local Dart engine calculates `getLegalMoves(square)`. Tapping is permitted ONLY on validated legal squares.
+   - **Why**: Delivers instant UI responsiveness and prevents emitting illegal or malformed move packets over the network.
+
+2. **Point 2: Master Server Verification (HF Space Server)**
+   - **Where**: Hugging Face WebSocket Server (`server.js`).
+   - **What**: The server maintains a master `ChessBoard` state for every active room. Upon receiving `MAKE_MOVE`:
+     - Verifies sender token matches `currentTurn`.
+     - Validates move legality against the server's master FEN.
+     - Recalculates player clocks using server timestamps.
+   - **Why**: Anti-cheat shield. Rejects hacked clients, illegal move injections, or out-of-turn attempts. Emits `INVALID_MOVE` if validation fails.
+
+3. **Point 3: Client-Side Post-Relay Validation (Destination Device)**
+   - **Where**: Receiver's Flutter Client (`lib/screens/pvp/online/`).
+   - **What**: Upon receiving `MOVE_RELAYED`, the receiver's local Dart engine applies the move and verifies its local FEN matches `payload.fen`.
+   - **Why**: Guarantees perfect synchronization across devices. If a discrepancy is detected (e.g. dropped packet), the client requests a full state resync (`RESYNC_STATE`).
+
+---
+
+## 6. Complete Sequence Workflows
 
 ### A. Match Creation & Room Joining
 
@@ -86,28 +130,23 @@ sequenceDiagram
 
 ---
 
-### B. In-Game Move Exchange Loop
+### B. In-Game 3-Point Move Exchange Loop
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W as White Player
-    participant WS as HF Space WS Server
-    participant B as Black Player
+    participant W as White Player (Origin Client)
+    participant WS as HF Space WS Server (Master Server)
+    participant B as Black Player (Destination Client)
 
-    W->>W: Select & execute e2 -> e4 locally
+    W->>W: Point 1: Pre-Check local legalMoves & render
     W->>WS: C2S: MAKE_MOVE { from: "e2", to: "e4", san: "e4", fen: "..." }
-    WS->>WS: Verify turn == "W", update in-memory room state & clock
+    WS->>WS: Point 2: Server Master Check (Verify turn & FEN)
     WS-->>B: S2C: MOVE_RELAYED { from: "e2", to: "e4", san: "e4", fen: "...", nextTurn: "B" }
     WS-->>W: S2C: MOVE_CONFIRMED { nextTurn: "B" }
     
+    B->>B: Point 3: Post-Check (Validate local FEN vs payload.fen)
     Note over B: Black board animates e2->e4 & starts Black clock
-
-    B->>B: Select & execute e7 -> e5 locally
-    B->>WS: C2S: MAKE_MOVE { from: "e7", to: "e5", san: "e5", fen: "..." }
-    WS->>WS: Verify turn == "B", update in-memory room state & clock
-    WS-->>W: S2C: MOVE_RELAYED { from: "e7", to: "e5", san: "e5", fen: "...", nextTurn: "W" }
-    WS-->>B: S2C: MOVE_CONFIRMED { nextTurn: "W" }
 ```
 
 ---
@@ -123,18 +162,18 @@ sequenceDiagram
     participant FS as Firebase Firestore (Archive Only)
 
     Winner->>WS: C2S: MAKE_MOVE { san: "Qxf7#", fen: "..." }
-    WS->>WS: Evaluator detects CHECKMATE
+    WS->>WS: Master Server detects CHECKMATE
     WS->>WS: Mark room status = COMPLETED
     WS-->>Winner: S2C: MATCH_ENDED { winner: "W", reason: "checkmate", pgn: "..." }
     WS-->>Loser: S2C: MATCH_ENDED { winner: "W", reason: "checkmate", pgn: "..." }
     
-    Winner->>FS: 1x Write Archive Document /archives/PAWN-892134
+    WS->>FS: 1x Secure Write via Admin SDK (/archives/PAWN-892134)
     WS->>WS: Purge room from in-memory Map after 60s
 ```
 
 ---
 
-## 6. Disconnect & Reconnect Handling
+## 7. Disconnect & Reconnect Handling
 
 ```mermaid
 sequenceDiagram
@@ -161,7 +200,7 @@ sequenceDiagram
 
 ---
 
-## 7. In-Memory Data Structure (`server.js`)
+## 8. In-Memory Data Structure (`server.js`)
 
 ```javascript
 // In-Memory active rooms Map on Hugging Face Space
