@@ -28,12 +28,13 @@ To deliver ultra-low latency while keeping database operations completely free:
 1. **Live Gameplay (HF Space WebSockets)**:
    - Match creation (`PAWN-892134`), player joining, FEN moves, and live clocks run **100% in-memory** on the Hugging Face Space Node.js/C++ WebSocket microservice.
    - Zero database reads or writes occur while players are moving.
-2. **Match Archive (Firebase Firestore)**:
-   - Only when a match ends (Checkmate, Resignation, Timeout), **1 single archive record** is written to Firestore for historical replays and match stats.
+2. **Secure Match Archiving (Server-Side Firebase Admin SDK)**:
+   - When a match ends (Checkmate, Resignation, Timeout), the **Hugging Face WebSocket Server** (not the client) writes **1 single archive record** to Firestore via Firebase Admin SDK.
+   - Clients have **0 write access** to Firestore, making score spoofing or fake win injections impossible.
 
 ---
 
-## 3. Firestore Match Archive Schema
+## 3. Secure Match Archive Schema & Auto-Deletion (TTL)
 
 #### Collection: `/archives/{matchId}`
 
@@ -41,6 +42,7 @@ To deliver ultra-low latency while keeping database operations completely free:
 {
   "matchId": "PAWN-892134",
   "playedAt": 1765980000000,
+  "expireAt": 1766066400000,
   "whitePlayer": "GrandmasterX",
   "blackPlayer": "KnightRider",
   "winner": "white",
@@ -52,6 +54,11 @@ To deliver ultra-low latency while keeping database operations completely free:
 }
 ```
 
+### 🧹 Automatic TTL Deletion Policy (24-Hour Retention)
+- Each archive document includes an `expireAt` timestamp set to `playedAt + 24 hours`.
+- **Firebase Firestore Time-To-Live (TTL)** automatically purges expired archive documents in the background for **$0 cost** and **0 document write quota consumption**.
+- **Client Local Caching**: Upon match conclusion, the Flutter app saves the PGN locally to the device's storage so the user can review their game anytime offline.
+
 ---
 
 ## 4. Room State Machine
@@ -62,6 +69,7 @@ stateDiagram-v2
     IN_MEMORY_LOBBY --> MATCH_ACTIVE: Opponent joins via WS
     MATCH_ACTIVE --> IN_MEMORY_GAMEPLAY: Real-Time WS Move Exchange
     IN_MEMORY_GAMEPLAY --> GAME_OVER: Checkmate / Resignation / Timeout
-    GAME_OVER --> FIREBASE_ARCHIVE: Write single archive record
-    FIREBASE_ARCHIVE --> [*]
+    GAME_OVER --> SERVER_SECURE_ARCHIVE: Server writes 1x record via Admin SDK
+    SERVER_SECURE_ARCHIVE --> AUTO_TTL_PURGE: Firestore background purge after 24h
+    AUTO_TTL_PURGE --> [*]
 ```
