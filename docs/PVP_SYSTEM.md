@@ -1,6 +1,6 @@
 # PvP System Design
 
-The Player-vs-Player (PvP) system is the foundational phase of Chessly. It establishes the core rules of chess, board state management, and player interactions.
+The Player-vs-Player (PvP) system is the foundational phase of Last Pawn. It establishes the core rules of chess, board state management, and player interactions.
 
 ## 1. Game State Management
 - **Notation**: FEN (Forsyth-Edwards Notation) is used as the single source of truth for the board state.
@@ -24,7 +24,7 @@ To optimize database read/writes and minimize latency (respecting Firestore free
 - **Do**: Sync the `FEN` string and the `Move Tuple` (`from`, `to`, `promotion`) on every turn.
 
 ### Firestore vs AWS Stream Limits
-Based on the design docs (`chess_bot_design_2.md`):
+Based on the design docs ([`chess_bot_design_2.md`](../chats/chess_bot_design_2.md)):
 - **Firestore Free Tier**:
   - 50,000 Reads/day
   - 20,000 Writes/day

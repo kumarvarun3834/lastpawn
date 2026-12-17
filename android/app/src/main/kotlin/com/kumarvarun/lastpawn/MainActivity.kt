@@ -1,4 +1,4 @@
-package com.kumarvarun.last_pawn
+package com.kumarvarun.lastpawn
 
 import io.flutter.embedding.android.FlutterActivity
 

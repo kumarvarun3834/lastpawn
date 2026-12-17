@@ -1,6 +1,6 @@
 # Project Roadmap
 
-The development of Chessly is divided into three distinct phases, prioritizing the PvP system before integrating the AI.
+The development of Last Pawn is divided into three distinct phases, prioritizing the PvP system before integrating the AI.
 
 ## Phase 1: Core Foundation & Local PvP (Current Phase)
 - [ ] Initialize Flutter project and clear boilerplate.

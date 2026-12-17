@@ -1,10 +1,10 @@
 # Legal & Compliance
 
-Based on the rules discussed in `chess_bot_design_1.md` (e.g., Winter Hacks / AWS Hackathon):
+Based on the rules discussed in [`chess_bot_design_1.md`](../chats/chess_bot_design_1.md) (e.g., Winter Hacks / AWS Hackathon):
 
 ## 1. Intellectual Property (IP) Ownership
 - **Rule**: "You keep the rights to what you build."
-- **Status**: The creators of Chessly retain full ownership of the C++ engine, neural network weights, Flutter frontend code, UI designs, and GitHub repositories.
+- **Status**: The creators of Last Pawn retain full ownership of the C++ engine, neural network weights, Flutter frontend code, UI designs, and GitHub repositories.
 - **Hackathon Permissions**: By submitting, we grant the organizers (e.g., WeMakeDevs/AWS) permission to *showcase* the project and *mention* the team. This is not a transfer of copyright.
 
 ## 2. Open Source Compliance

@@ -7,7 +7,7 @@ Used primarily for Online Multiplayer matchmaking and move synchronization.
 - **Limits**: We must stay within the 50K read/20K write daily free tier for the MVP. We will achieve this by writing only once per turn rather than continuously syncing timer milliseconds.
 
 ## 2. Bot Engine Hosting (AWS)
-Based on the hackathon deployment plan (`chess_bot_design.md`):
+Based on the hackathon deployment plan ([`chess_bot_design.md`](../chats/chess_bot_design.md)):
 - **Role**: Remote computation environment for the C++ neural chess engine.
 - **Temporary Setup**:
   - AWS EC2 instance (e.g., `t3.medium` or GPU instance if required for NN).

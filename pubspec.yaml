@@ -1,4 +1,4 @@
-name: last_pawn
+name: lastpawn
 description: "Last Pawn - Real-time Chess Platform"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
