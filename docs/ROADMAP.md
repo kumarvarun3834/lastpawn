@@ -1,44 +1,50 @@
 # 🗺️ Last Pawn Development Roadmap
 
----
-
-## 🎯 Phase 1: Core Foundation & Local PvP (COMPLETED)
-- [x] Create project documentation and architectural specifications.
-- [x] Create `SCREENS.md` detailing all 10 application screens & navigation flow.
-- [x] Create `WEBSOCKET_PVP_WORKFLOW.md` for real-time WebSocket protocol & event frames.
-- [x] Clean up Flutter boilerplate in `lib/main.dart`.
-- [x] Implement core theme tokens (Ivory, Gold, Dark Canvas) in `lib/core/theme/`.
-- [x] Build pure Dart Chess Logic module in `lib/core/engine/`.
-- [x] Build modular UI screens & widgets in `lib/screens/`.
-- [x] Develop interactive `ChessBoardWidget` with tap-to-move & legal move dots.
-- [x] Build Local Pass & Play game loop (alternating turns, board auto-flip).
-- [x] Add dual player countdown clocks with 10-min default.
-- [x] Implement captured pieces tally and SAN move history strip.
+This document outlines the phased development roadmap for **Last Pawn** as it evolves into a premier **Grandmaster Chess Platform**.
 
 ---
 
-## 🌐 Phase 2: Online Multiplayer PvP (Next Target)
-- [ ] Implement `WebSocketClient` service in Flutter (`lib/core/network/`).
-- [ ] Build HF Space WebSocket Server in `hf-space/` (`server.js`).
-- [ ] Create Online PvP Room Lobby UI (Create Room & Join via 6-digit Code `PAWN-892134`).
-- [ ] Implement live move exchange sequence and server turn validation.
-- [ ] Add player disconnect grace period (30s countdown timer) & reconnection.
-- [ ] Implement single Firebase Firestore write on match completion (`/archives/{matchId}`).
+## 🎯 Phase 1: Core Foundation & Local Gameplay (COMPLETED)
+- [x] Create project documentation and architectural specifications (`SCREENS.md`, `ARCHITECTURE.md`).
+- [x] Create pure Dart Chess Engine in `lib/core/engine/` (move generation, FEN parser, check/checkmate rules).
+- [x] Build core theme system (`AppColors` Gold, Ivory, Dark Canvas).
+- [x] Implement interactive `ChessBoardWidget` with tap-to-move & legal target indicators.
+- [x] Build Pass & Play (Local PvP) screen with board auto-flip, dual 10-min countdown timers, and SAN move history.
 
 ---
 
-## 🤖 Phase 3: Bot Engine Integration
-- [ ] Package C++ Neural Engine with UCI REST/WebSocket wrapper in `hf-space/`.
-- [ ] Deploy microservice container to Hugging Face Spaces.
-- [ ] Implement `BotApiClient` in Flutter.
-- [ ] Build "Play vs Bot" difficulty selector (Novice, Intermediate, Grandmaster).
-- [ ] Connect bot move engine to board UI.
+## 🚀 Phase 2: Python Flask Backend & Stockfish Integration (COMPLETED)
+- [x] Configure Python Flask backend in Docker container hosted on Hugging Face Spaces (`https://tempo127-lastpawn.hf.space`).
+- [x] Implement in-memory WebSocket room manager (`rooms.py`) for room code generation (`PAWN-XXXXXX`) and live move relays.
+- [x] Integrate C++ Stockfish UCI engine (`engine.py`) for multi-level bot moves.
+- [x] Implement post-game PGN Stockfish analysis endpoint with Centipawn Loss (CPL) and move classification (`BEST`, `BLUNDER`, etc.).
+- [x] Build Flutter `ChessApiService` (HTTP REST) and `PvPSocketService` (Socket.IO WebSockets).
+- [x] Build `OnlinePvPScreen` with room creation/joining and real-time move sync.
+- [x] Build `BotScreen` with Stockfish difficulty selector (`EASY`, `MEDIUM`, `HARD`, `GM`).
 
 ---
 
-## 🚀 Phase 4: Polish & Production Release
-- [ ] Add wooden piece movement sounds and haptic feedback.
-- [ ] Build post-match game analysis board.
-- [ ] Perform UI responsiveness testing across phones, tablets, and web.
-- [ ] Write unit tests for chess move generator and widget integration tests.
-- [ ] Final release build & deployment.
+## 📱 Phase 3: Platform Architecture & P0/P1 Core Screens (CURRENT TARGET)
+
+### **P0: MVP Platform Core**
+- [ ] Implement **4-Tab Bottom Navigation Bar Shell** (`Play`, `Learn`, `Stats`, `Profile`).
+- [ ] Build **Player Profile Screen** (`lib/screens/profile/profile_screen.dart`): Avatar, username, Player ID, Elo rating, rank badge.
+- [ ] Build **Match History List Screen** (`lib/screens/stats/match_history_screen.dart`): Chronological game records with win/loss badges and Elo deltas.
+- [ ] Build **Settings Screen** (`lib/screens/settings/settings_screen.dart`): Theme selector (Gold/Ivory, Wood, Dark), piece sets, sound/haptic toggles.
+
+### **P1: Match Review & Competitiveness**
+- [ ] Build **Interactive Match Replay Screen** (`lib/screens/stats/match_replay_screen.dart`): Move stepper controls (`<<`, `<`, `>`, `>>`), advantage eval bar graph, and move quality badges.
+- [ ] Build **Performance Analytics Screen**: Elo rating line graph, win/loss pie chart, White vs Black win percentages.
+- [ ] Build **Global & Friends Leaderboards Screen**: Top 100 players list ranked by Elo and win streaks.
+
+---
+
+## 🧩 Phase 4: Training & Feature Expansion (FUTURE)
+
+### **P2: Tactics & Improvement**
+- [ ] Build **Daily Tactical Puzzles Screen**: Solve mate-in-1/2/3 and tactical combinations with daily streak tracking.
+- [ ] Build **Opening Explorer Screen**: Interactive opening database with move statistics and Stockfish practice mode.
+
+### **P3: Academy & Community**
+- [ ] Build **Chess Academy Screen**: Interactive lessons from fundamentals to endgame mastery.
+- [ ] Add **Friends & Match Rematch**: Challenge online friends and send direct match invitations.

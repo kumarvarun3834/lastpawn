@@ -9,6 +9,7 @@
 ```text
 +-------------------------------------------------------+
 |  Primary Dark Canvas  | #0A0F1A / #121212              |
+|  Surface Dark Card    | #161E2E / #1E293B              |
 |  Accent Gold          | #D4AF37 / #FFD700              |
 |  Accent Ivory         | #FFFFF0 / #F5F5DC              |
 |  Light Board Square   | #EADECA (Warm Ivory)           |
@@ -21,9 +22,11 @@
 | Token Name | Hex Code | Usage |
 | --- | --- | --- |
 | `backgroundDark` | `#0A0F1A` | Main application background canvas |
-| `surfaceDark` | `#161E2E` | Cards, modals, player info header panels |
-| `accentGold` | `#D4AF37` | Primary action buttons, active timers, trophies |
+| `surfaceDark` | `#161E2E` | Card containers, modal sheets, player header panels |
+| `surfaceCard` | `#1E293B` | Input fields, active cards, dropdown menus |
+| `accentGold` | `#D4AF37` | Primary action buttons, active timers, trophies, highlights |
 | `textIvory` | `#FFFFF0` | Headings, primary text, light piece accents |
+| `textMuted` | `#94A3B8` | Subtitles, labels, timestamps |
 | `squareLight` | `#EADECA` | Chess board light squares |
 | `squareDark` | `#3B4D3C` | Chess board dark squares |
 
@@ -33,27 +36,18 @@
 
 - **Headings & Titles**: *Playfair Display* / Serif typography for a classical, grandmaster feel.
 - **Body & UI Controls**: *Inter* / *Roboto* for clear, high-contrast readability.
+- **Clock & Numbers**: *Monospace* font family for clean timer alignment.
 
 ---
 
-## 3. Screen Specs & Wireframes
+## 3. Navigation System (4-Tab Bottom Bar)
 
-### A. Dashboard / Home Screen
-- **Header**: Centered **Knight Logo** in Gold with glowing subtle shadow.
-- **Mode Selector Cards**:
-  1. ⚔️ **Pass & Play (Local)** - Play side-by-side.
-  2. 🌐 **Online Multiplayer** - Create/join room code.
-  3. 🤖 **Play vs Bot** - Test skills against Neural Engine.
-- **Footer**: Quick Settings (Theme, Sound, Haptics).
+The application navigation is anchored by a sleek **Bottom Navigation Bar**:
 
-### B. Game Board View
-- **Top Header**: Opponent Player Card (Avatar, Name, Timer, Captured Pieces).
-- **Center**: Interactive 8x8 Chess Board.
-  - Smooth piece drag animation.
-  - Soft glowing dots on valid target squares.
-  - Border highlight for the last move executed.
-- **Bottom Header**: Active Player Card.
-- **Footer Controls**: Resign, Offer Draw, Move History Toggle, Flip Board.
+1. **🎮 Play**: Dashboard, Pass & Play Local, Online PvP, VS Stockfish Bot.
+2. **🧩 Learn**: Daily Tactical Puzzles, Opening Explorer, Chess Academy.
+3. **📊 Stats**: Match History, Stockfish Replay, Performance Analytics.
+4. **👤 Profile**: Player Identity, Achievements, Leaderboards, Settings.
 
 ---
 

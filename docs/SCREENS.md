@@ -1,129 +1,155 @@
-# 📱 Last Pawn - Application Screens Specification
+# 📱 Last Pawn - Application Screens & Platform Architecture Specification
 
-This document lists all the screens, views, and dialog modals required for the **Last Pawn** chess application, detailing their UI elements, state requirements, and layout structure.
+This document details the complete screen catalogue, navigation structure, and UI specs for **Last Pawn** — expanding it from a basic chessboard UI into a full **Grandmaster Chess Platform**.
 
 ---
 
-## 🗺️ Screen Navigation Flow
+## 🗺️ 4-Tab Bottom Navigation Architecture
+
+Last Pawn utilizes a 4-tab bottom navigation bar for clean, organized access across all gameplay, training, analytics, and identity features:
 
 ```mermaid
 flowchart TD
-    Splash[01. Splash Screen] --> Home[02. Dashboard / Home]
+    AppRoot["LastPawn App Root Shell"] --> BottomNav["4-Tab Navigation Bar"]
     
-    Home --> LocalPvP[03. Local Pass & Play PvP Screen]
-    Home --> OnlineLobby[04. Online PvP Lobby]
-    Home --> BotSetup[06. Bot Difficulty Setup]
-    Home --> Settings[09. Settings Modal]
-    
-    OnlineLobby --> OnlinePvP[05. Online PvP Game Screen]
-    BotSetup --> BotGame[07. Bot Game Screen]
-    
-    LocalPvP --> GameOver[10. Game Over Modal]
-    OnlinePvP --> GameOver
-    BotGame --> GameOver
-    
-    GameOver --> Analysis[08. Post-Match Analysis]
-    GameOver --> Home
+    subgraph Tab1 ["Tab 1: Play"]
+        Dashboard["Dashboard Hub"]
+        LocalPvP["Pass & Play (Local)"]
+        OnlinePvP["Online Multiplayer (WS)"]
+        BotMatch["Play vs Stockfish AI"]
+    end
+
+    subgraph Tab2 ["Tab 2: Learn & Train"]
+        PuzzlesHub["Daily Tactics & Puzzles"]
+        Openings["Opening Explorer"]
+        Academy["Chess Academy Tutorials"]
+    end
+
+    subgraph Tab3 ["Tab 3: Stats & Replay"]
+        MatchHistory["Match History List"]
+        MatchReplay["Interactive Replay & Stockfish Analysis"]
+        StatsOverview["Performance Analytics & Elo Graph"]
+    end
+
+    subgraph Tab4 ["Tab 4: Profile & Settings"]
+        PlayerProfile["Player Profile & Achievements"]
+        Leaderboard["Global & Friends Leaderboard"]
+        SettingsScreen["Settings & Customization"]
+        LegalAbout["About & Legal Docs"]
+    end
+
+    BottomNav --> Tab1
+    BottomNav --> Tab2
+    BottomNav --> Tab3
+    BottomNav --> Tab4
 ```
 
 ---
 
-## 📺 Detailed Screen Catalogue
+## 📺 Detailed Screen Specifications
 
-### 1. Splash & Onboarding Screen (`lib/features/splash/splash_screen.dart`)
-- **Purpose**: Initial app launch branding and initialization of assets/services.
+### 🎮 TAB 1: PLAY
+
+#### 1. Main Dashboard (`lib/screens/dashboard/dashboard_screen.dart`)
+- **Purpose**: Central match launcher and mode selector.
 - **UI Components**:
-  - Centered glowing Gold Knight Logo on Deep Dark Canvas (`#0A0F1A`).
-  - Subtle fade-in animation & loading spinner.
-  - Title: *Last Pawn* with subtitle *Grandmaster Chess Platform*.
-- **Navigation**: Transitions automatically to the Dashboard after initialization.
+  - Hero Brand Header: Glowing Gold Knight Emblem with subtitle *Grandmaster Real-time Chess Platform*.
+  - **Game Mode Cards**:
+    1. ⚔️ **Pass & Play (Local PvP)**: Offline 1v1 on shared device screen.
+    2. 🌐 **Online Multiplayer**: Real-time 1v1 via 6-digit room code (`PAWN-XXXXXX`).
+    3. 🤖 **Play vs Stockfish Bot**: Challenge Stockfish Neural Engine (Easy to GM).
+
+#### 2. Local Pass & Play PvP (`lib/screens/pvp/local/local_pvp_screen.dart`)
+- **Purpose**: Offline 1v1 match on a single device screen.
+- **UI Components**:
+  - Dual Player Header Widgets (Names, Timers, Captured Pieces).
+  - Interactive 8x8 Chess Board Widget with valid target dots and check glow.
+  - Auto-flip board toggle & game reset actions.
+  - SAN Move History Strip.
+
+#### 3. Online Multiplayer Lobby & Game (`lib/screens/pvp/online/online_pvp_screen.dart`)
+- **Purpose**: Live online PvP over WebSocket connection.
+- **UI Components**:
+  - **Lobby View**: Display name input, "Create Room Code", copy code action, 6-digit join code input.
+  - **Game View**: Real-time 3-point move verification, turn indicator, forfeit/resign action, checkmate dialog.
+
+#### 4. Play vs Stockfish Bot (`lib/screens/bot/bot_screen.dart`)
+- **Purpose**: Single-player match against Python Flask + Stockfish UCI backend.
+- **UI Components**:
+  - Difficulty Selector Dropdown: `EASY (800)`, `MEDIUM (1400)`, `HARD (2000)`, `GM (2800+)`.
+  - Stockfish thinking spinner overlay while backend calculates move.
 
 ---
 
-### 2. Main Dashboard & Mode Selection (`lib/features/dashboard/dashboard_screen.dart`)
-- **Purpose**: Primary landing hub allowing players to select their desired play mode.
+### 🧩 TAB 2: LEARN & TRAIN
+
+#### 5. Daily Tactical Puzzles Screen (`lib/screens/learn/puzzles_screen.dart`)
+- **Purpose**: Sharpen tactical vision through daily puzzle challenges.
 - **UI Components**:
-  - Top Navigation Bar: App Title, User Profile Avatar, Quick Settings Icon.
-  - **Featured Mode Cards**:
-    1. ⚔️ **Local Pass & Play**: Play head-to-head on the same device.
-    2. 🌐 **Online Multiplayer**: Real-time 1v1 play via room code or matchmaking.
-    3. 🤖 **Play vs Bot**: Play against custom Neural Chess Engine.
-  - Recent Games Summary & Daily Chess Puzzle card.
+  - Daily Streak & Puzzle Rating counter.
+  - Puzzle Categories: Mate in 1/2/3, Pins, Forks, Skewers.
+  - "Hint" and "Retry" buttons.
+
+#### 6. Opening Explorer Screen (`lib/screens/learn/opening_explorer_screen.dart`)
+- **Purpose**: Study and practice popular opening trees.
+- **UI Components**:
+  - Interactive opening tree (Ruy Lopez, Sicilian Defense, Italian Game, French Defense).
+  - White vs Black win rate percentage statistics per move.
+  - "Practice vs Stockfish" action button from any position.
+
+#### 7. Chess Academy Screen (`lib/screens/learn/academy_screen.dart`)
+- **Purpose**: Guided interactive lessons for beginners to advanced players.
+- **UI Components**:
+  - Lesson Progress Track: Fundamentals -> Tactics -> Endgame Mastery.
+  - Interactive board prompts ("Move Knight to fork Queen & Rook").
 
 ---
 
-### 3. Local Pass & Play PvP Screen (`lib/features/pvp/local/local_pvp_screen.dart`)
-- **Purpose**: Full-screen interactive chessboard for 2-player local matches on one device.
+### 📊 TAB 3: STATS & REPLAY
+
+#### 8. Match History List (`lib/screens/stats/match_history_screen.dart`)
+- **Purpose**: Chronological record of completed games.
 - **UI Components**:
-  - **Top Player Header**: Opponent Name, Captured Pieces Tally (Ivory), Countdown Clock, Turn Indicator.
-  - **Central Chess Board**: 8x8 interactive board with smooth piece drag/tap animations, legal move indicators (gold dots), last move highlight, and king check warning glow.
-  - **Bottom Player Header**: Active Player Name, Captured Pieces Tally (Black/Gold), Countdown Clock.
-  - **Move History Drawer / SAN Log**: Live algebraic notation list (`1. e4 e5 2. Nf3 Nc6`).
-  - **Bottom Control Bar**: Resign, Offer Draw, Flip Board, Sound Toggle, Pause/Restart.
+  - Filter chips: All, Online, Bot, Local.
+  - Match Cards: Opponent name, Outcome Badge (Win/Loss/Draw), Rating Delta (`+12 Elo`), Time Control, Date.
+  - "View & Analyze" button on each card.
+
+#### 9. Interactive Match Replay & Analysis (`lib/screens/stats/match_replay_screen.dart`)
+- **Purpose**: Revisit completed matches move-by-move with Stockfish analysis.
+- **UI Components**:
+  - Step-forward / Step-backward navigation controls (`<<`, `<`, `>`, `>>`).
+  - Advantage Eval Bar Graph (White vs Black score across turn numbers).
+  - Centipawn Loss (CPL) and Move Quality Badges (`Brilliant !!`, `Best ★`, `Inaccuracy ?!`, `Blunder ??`).
+  - Copy PGN / FEN buttons.
+
+#### 10. Performance Analytics Screen (`lib/screens/stats/stats_overview_screen.dart`)
+- **Purpose**: Detailed performance graphs and stats.
+- **UI Components**:
+  - Elo Rating Progression Line Chart.
+  - Win/Loss/Draw donut chart.
+  - White vs Black win percentage breakdown.
 
 ---
 
-### 4. Online PvP Room Lobby (`lib/features/pvp/online/lobby/online_lobby_screen.dart`)
-- **Purpose**: Matchmaking screen to create a new room or join an existing game using a code.
+### 👤 TAB 4: PROFILE & SETTINGS
+
+#### 11. Player Profile Screen (`lib/screens/profile/profile_screen.dart`)
+- **Purpose**: Identity and user progression.
 - **UI Components**:
-  - Tab 1: **Create Match** (Select time control: Blitz `3|2`, Rapid `10|0`, Custom; generate 6-digit room code `PAWN-892134`).
-  - Tab 2: **Join Match** (Digit entry keypad for room code, "Join Match" button).
-  - Share Link / QR Code generator for quick invites.
-  - Waiting Spinner with "Share Invite Code" button.
+  - Player Avatar, Display Name, Player ID (`#PAWN-9921`).
+  - Current Elo, Highest Elo, Global Rank badge.
+  - Unlockable Achievement Badges (e.g., *Checkmate Master*, *First Victory*, *100 Games Played*).
 
----
-
-### 5. Online PvP Game Screen (`lib/features/pvp/online/game/online_game_screen.dart`)
-- **Purpose**: Real-time synchronized game screen powered by Cloud Firestore.
+#### 12. Global & Friends Leaderboards (`lib/screens/profile/leaderboard_screen.dart`)
+- **Purpose**: Competitive social rankings.
 - **UI Components**:
-  - Automatic board orientation based on assigned seat (White at bottom / Black at bottom).
-  - Connection status indicator (Green dot for online, Amber for reconnecting).
-  - Synchronized server-backed player timers.
-  - In-game quick emojis & chat drawer.
+  - Tabs: Global Top 100, Friends, Weekly Win Streak.
+  - Ranked list with player avatars, ratings, and rank badges (Gold, Silver, Bronze).
 
----
-
-### 6. Play vs Bot Difficulty Setup (`lib/features/bot/setup/bot_setup_screen.dart`)
-- **Purpose**: Configure bot game settings before starting a match against the C++ Neural Engine.
-- **UI Components**:
-  - **Difficulty Slider**: Novice (ELO 800), Intermediate (ELO 1500), Advanced (ELO 2000), Grandmaster (ELO 2800+).
-  - **Color Selection**: Play as White, Black, or Random.
-  - **Time Control Selector**: Unlimited, 5 min, 10 min.
-
----
-
-### 7. Bot Game Screen (`lib/features/bot/game/bot_game_screen.dart`)
-- **Purpose**: Interactive game screen against the Neural AI Engine.
-- **UI Components**:
-  - Engine evaluation bar (Gold/Dark side bar showing current centipawn / mate advantage).
-  - Engine thinking indicator ("Bot is calculating depth 16...").
-  - "Take Back Move" and "Hint" action buttons.
-
----
-
-### 8. Post-Match Analysis & Replay (`lib/features/analysis/analysis_screen.dart`)
-- **Purpose**: Review completed games move-by-move.
-- **UI Components**:
-  - Move slider / Stepper controls (`<<`, `<`, `>`, `>>`).
-  - FEN exporter and PGN copy button.
-  - Accuracy graphs and blunder detection highlights.
-
----
-
-### 9. Settings & Preferences Modal (`lib/features/settings/settings_modal.dart`)
+#### 13. Settings Screen (`lib/screens/settings/settings_screen.dart`)
 - **Purpose**: Customize app preferences.
 - **UI Components**:
-  - Board Theme Picker (Classic Wood, Gold/Ivory, Midnight Dark, Neon).
-  - Piece Set Selector (Standard Staunton, Neo, Vector).
-  - Sound & Haptics Toggles.
-  - Auto-flip board toggle for local PvP.
-
----
-
-### 10. Game Over & Rematch Dialog (`lib/features/shared/dialogs/game_over_dialog.dart`)
-- **Purpose**: Modal overlay displayed upon game finish.
-- **UI Components**:
-  - Result Title: *Checkmate!*, *Stalemate*, *Time Out*, *Resignation*.
-  - Winner Trophy / Announcement in Gold.
-  - Match Stats (Total Moves, Duration).
-  - Buttons: **Rematch**, **Analyze Game**, **Back to Dashboard**.
+  - Board Theme Selector: Gold/Ivory, Classic Wood, Midnight Dark, Neon.
+  - Piece Set Selector: Staunton, Modern Vector, Retro.
+  - Audio & Haptics Toggles.
+  - Account Sign-in / Guest Upgrade button.
