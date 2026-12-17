@@ -8,7 +8,7 @@
 
 - ⚔️ **Player vs Player (PvP) Modes**:
   - **Local Pass & Play**: Play head-to-head on a single device with alternating turns and customizable clocks.
-  - **Online Real-Time Multiplayer**: Join or create rooms using 6-digit codes; lightweight FEN synchronization powered by Firebase Cloud Firestore.
+  - **Online Real-Time Multiplayer**: Join or create rooms using 6-digit codes; powered by Hugging Face Space WebSockets (in-memory, sub-10ms latency) and single-write Firebase Firestore match archiving.
 - 🤖 **Neural Bot Mode** *(In Development)*:
   - Play against a custom C++ Neural Chess Engine hosted remotely (Hugging Face / AWS EC2) using the UCI protocol.
 - 🎨 **Premium UI/UX**:
@@ -27,7 +27,8 @@
 | --- | --- |
 | **Frontend Framework** | [Flutter](https://flutter.dev) (Dart 3.x) |
 | **UI Components & Theme** | Material Design 3 + Custom Gold/Ivory styling |
-| **Real-time Backend (PvP)** | [Firebase Cloud Firestore](https://firebase.google.com/docs/firestore) |
+| **Real-time Live Engine (PvP)** | Hugging Face Space WebSockets (In-Memory) |
+| **Match Archiving** | [Firebase Cloud Firestore](https://firebase.google.com/docs/firestore) |
 | **Engine Backend (Bot)** | Custom C++ Neural Engine (Minimax/MCTS + Neural Evaluator) |
 | **Microservice Hosting** | Hugging Face Spaces / AWS EC2 |
 | **State Management** | Flutter Riverpod / ValueNotifier State Pattern |
@@ -41,7 +42,9 @@ lastpawn/
 ├── android/                 # Android native project configuration
 ├── docs/                    # Complete architectural & design specifications
 │   ├── ARCHITECTURE.md      # System layout, data flows, clean architecture layers
-│   ├── PVP_SYSTEM.md        # Local & Online PvP specifications and Firestore schemas
+│   ├── PVP_SYSTEM.md        # Local & Online PvP specifications
+│   ├── WEBSOCKET_PVP_WORKFLOW.md # Real-time WebSocket protocol & event envelope specs
+│   ├── SCREENS.md           # Catalogue of all 10 application screens & wireframes
 │   ├── BOT_ENGINE.md        # C++ Neural engine integration, UCI protocol, API specs
 │   ├── UI_UX_DESIGN.md      # Theme guidelines, colors (Gold/Ivory), layout wireframes
 │   ├── INFRASTRUCTURE.md    # Firebase & AWS zero-cost hosting setup
@@ -63,6 +66,8 @@ For detailed engineering specifications, refer to the documentation in [`docs/`]
 
 - 🏗️ **[Architecture Overview](./docs/ARCHITECTURE.md)**: Overall system layer design & data flow.
 - ⚔️ **[PvP System Specification](./docs/PVP_SYSTEM.md)**: Detailed Pass & Play and Cloud Multiplayer mechanics.
+- ⚡ **[WebSocket PvP Workflow Specification](./docs/WEBSOCKET_PVP_WORKFLOW.md)**: Complete WebSocket message envelope, C2S/S2C action catalog, and sequence diagrams.
+- 📱 **[Screen Catalogue Specification](./docs/SCREENS.md)**: All 10 application screens, navigation flows, and UI wireframes.
 - 🤖 **[Bot Engine Architecture](./docs/BOT_ENGINE.md)**: C++ Neural Evaluator & UCI protocol integration.
 - 🎨 **[UI/UX Design System](./docs/UI_UX_DESIGN.md)**: Color palette, typography, and component guidelines.
 - ☁️ **[Infrastructure & Deployment](./docs/INFRASTRUCTURE.md)**: Firebase & AWS quotas and setup guides.
