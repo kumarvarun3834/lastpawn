@@ -1,31 +1,40 @@
-# Project Roadmap
+# 🗺️ Last Pawn Development Roadmap
 
-The development of Last Pawn is divided into three distinct phases, prioritizing the PvP system before integrating the AI.
+---
 
-## Phase 1: Core Foundation & Local PvP (Current Phase)
-- [ ] Initialize Flutter project and clear boilerplate.
-- [ ] Implement UI/UX brand guidelines (Ivory, Gold, Premium Dark theme).
-- [ ] Integrate core chess logic (FEN parsing, move generation, validation).
-- [ ] Build the interactive Chess Board UI (Squares, Pieces, Drag & Drop).
-- [ ] Implement Local Pass & Play state management (Turns, Capture History, Game Over detection).
-- [ ] Add Match Timers (Clocks).
+## 🎯 Phase 1: Core Foundation & Local PvP (Current Phase)
+- [x] Create project documentation and architectural specifications.
+- [ ] Clean up Flutter boilerplate in `lib/main.dart`.
+- [ ] Implement core theme tokens (Ivory, Gold, Dark Canvas) in `lib/core/theme/`.
+- [ ] Build pure Dart Chess Logic module (FEN parsing, move generation, rules).
+- [ ] Develop interactive `ChessBoardWidget` with drag-and-drop & tap interaction.
+- [ ] Build Local Pass & Play game loop (alternating turns, board auto-flip).
+- [ ] Add dual player countdown clocks with time increment support.
+- [ ] Implement captured pieces tally and move history panel.
 
-## Phase 2: Online Multiplayer PvP
-- [ ] Set up Firebase project and configure Firestore.
-- [ ] Create Database schema for Rooms/Matches.
-- [ ] Build Matchmaking UI (Create Room, Join via Code).
-- [ ] Implement real-time listeners for FEN updates across devices.
-- [ ] Handle disconnections and timeouts.
+---
 
-## Phase 3: Bot Engine Integration
-- [ ] Finalize C++ Neural Engine compilation.
-- [ ] Set up AWS EC2 instance and S3 buckets.
-- [ ] Build the API wrapper on AWS to communicate with the UCI engine.
-- [ ] Add "Play vs Bot" mode in the Flutter app.
-- [ ] Connect Flutter app to the AWS API endpoint.
+## 🌐 Phase 2: Online Multiplayer PvP
+- [ ] Configure Firebase project and FlutterFire integration.
+- [ ] Build Firestore `/matches/{matchId}` repository for real-time document streaming.
+- [ ] Create Matchmaking Lobby UI (Create Room & Join via 6-digit Code).
+- [ ] Implement seat assignment (White vs. Black orientation).
+- [ ] Add reconnection logic and disconnect grace periods.
 
-## Phase 4: Polish & Hackathon Submission
-- [ ] Final UI/UX polish (Animations, Sounds, Splash screen).
-- [ ] Code cleanup and documentation review.
-- [ ] Ensure compliance with IP rules (Licenses file).
-- [ ] Deploy and test AWS infrastructure end-to-end.
+---
+
+## 🤖 Phase 3: Bot Engine Integration
+- [ ] Package C++ Neural Engine with UCI REST/WebSocket wrapper.
+- [ ] Deploy microservice container to Hugging Face Spaces / AWS.
+- [ ] Implement `BotApiClient` in Flutter.
+- [ ] Build "Play vs Bot" difficulty selector (Easy, Medium, Grandmaster).
+- [ ] Connect bot move engine to board UI.
+
+---
+
+## 🚀 Phase 4: Polish & Production Release
+- [ ] Add wooden piece movement sounds and haptic feedback.
+- [ ] Build post-match game analysis board.
+- [ ] Perform UI responsiveness testing across phones, tablets, and web.
+- [ ] Write unit tests for chess move generator and widget integration tests.
+- [ ] Final release build & deployment.

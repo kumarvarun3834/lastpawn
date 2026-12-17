@@ -1,39 +1,65 @@
-# UI/UX Design Guidelines
+# 🎨 UI/UX Design System Specification
 
-## Brand Identity
-- **Name**: Last Pawn
-- **Logo**: A chess knight serving as the central symbol.
-- **Theme Concept**: Premium, elegant, and sophisticated.
+**Last Pawn** features a luxury, tournament-inspired aesthetic using a deep dark canvas accentuated by gold and ivory highlights.
 
-## Color Palette
-- **Background**: Premium Dark (e.g., Deep Charcoal `#121212` or Midnight Blue `#0A0F1A`)
-- **Primary Accents**: Gold (`#D4AF37` or `#FFD700`) - Used for highlights, active selections, and call-to-action buttons.
-- **Secondary Accents**: Ivory (`#FFFFF0`) - Used for text, light board squares, and subtle borders.
-- **Board Colors**: 
-  - Light Squares: Ivory / Cream
-  - Dark Squares: Deep Charcoal / Muted Dark Green / Navy
+---
 
-## Typography
-- **Headings**: Elegant serif or geometric sans-serif (e.g., Playfair Display or Montserrat) for a premium feel.
-- **Body Text**: Readable, modern sans-serif (e.g., Roboto, Inter).
+## 1. Color Palette
 
-## Key Screens
-1. **Splash Screen**:
-   - Centered gold Knight logo on a premium dark background.
-   - Subtle glowing or fading animation.
-2. **Dashboard / Home**:
-   - Options: "Play Local", "Play Online", "Play Bot".
-   - Minimalist layout with ivory typography and gold borders.
-3. **Active Game Board (PvP / PvE)**:
-   - 2D Chessboard taking up the central screen space.
-   - Player cards (Top and Bottom) showing:
-     - Avatar/Name
-     - Captured pieces material advantage (e.g., `+2`).
-     - Active game timer (Gold text when active).
-   - Legal move indicators (small gold/ivory dots on valid squares).
-   - Move history panel in Algebraic Notation.
+```text
++-------------------------------------------------------+
+|  Primary Dark Canvas  | #0A0F1A / #121212              |
+|  Accent Gold          | #D4AF37 / #FFD700              |
+|  Accent Ivory         | #FFFFF0 / #F5F5DC              |
+|  Light Board Square   | #EADECA (Warm Ivory)           |
+|  Dark Board Square    | #3B4D3C (Muted Deep Olive)     |
+|  Selected Highlight   | #7B9A34 (Soft Glowing Gold/Green)|
+|  Check Warning Glow   | #D32F2F (Crimson Red Overlay)  |
++-------------------------------------------------------+
+```
 
-## Interactions & Animations
-- **Piece Movement**: Smooth drag-and-drop mechanics with a snap-to-square animation.
-- **Valid Moves**: Tapping a piece highlights all valid destination squares.
-- **Game Over**: Dramatic "Checkmate" banner overlay in Gold.
+| Token Name | Hex Code | Usage |
+| --- | --- | --- |
+| `backgroundDark` | `#0A0F1A` | Main application background canvas |
+| `surfaceDark` | `#161E2E` | Cards, modals, player info header panels |
+| `accentGold` | `#D4AF37` | Primary action buttons, active timers, trophies |
+| `textIvory` | `#FFFFF0` | Headings, primary text, light piece accents |
+| `squareLight` | `#EADECA` | Chess board light squares |
+| `squareDark` | `#3B4D3C` | Chess board dark squares |
+
+---
+
+## 2. Typography
+
+- **Headings & Titles**: *Playfair Display* / Serif typography for a classical, grandmaster feel.
+- **Body & UI Controls**: *Inter* / *Roboto* for clear, high-contrast readability.
+
+---
+
+## 3. Screen Specs & Wireframes
+
+### A. Dashboard / Home Screen
+- **Header**: Centered **Knight Logo** in Gold with glowing subtle shadow.
+- **Mode Selector Cards**:
+  1. ⚔️ **Pass & Play (Local)** - Play side-by-side.
+  2. 🌐 **Online Multiplayer** - Create/join room code.
+  3. 🤖 **Play vs Bot** - Test skills against Neural Engine.
+- **Footer**: Quick Settings (Theme, Sound, Haptics).
+
+### B. Game Board View
+- **Top Header**: Opponent Player Card (Avatar, Name, Timer, Captured Pieces).
+- **Center**: Interactive 8x8 Chess Board.
+  - Smooth piece drag animation.
+  - Soft glowing dots on valid target squares.
+  - Border highlight for the last move executed.
+- **Bottom Header**: Active Player Card.
+- **Footer Controls**: Resign, Offer Draw, Move History Toggle, Flip Board.
+
+---
+
+## 4. Audio & Haptics Specification
+
+- **Move Piece**: Subtle wooden chess piece tap sound + light haptic tick.
+- **Capture Piece**: Deeper wooden impact sound + medium haptic pulse.
+- **Check Warning**: Low double-pulse haptic + soft chime.
+- **Checkmate / Win**: Fanfare chime + heavy victory haptic sequence.

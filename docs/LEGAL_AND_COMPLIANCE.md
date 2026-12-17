@@ -1,20 +1,31 @@
-# Legal & Compliance
+# ⚖️ Legal & Compliance
 
-Based on the rules discussed in [`chess_bot_design_1.md`](../chats/chess_bot_design_1.md) (e.g., Winter Hacks / AWS Hackathon):
+This document records the intellectual property terms, open-source license declarations, and hackathon compliance rules for **Last Pawn**.
+
+---
 
 ## 1. Intellectual Property (IP) Ownership
-- **Rule**: "You keep the rights to what you build."
-- **Status**: The creators of Last Pawn retain full ownership of the C++ engine, neural network weights, Flutter frontend code, UI designs, and GitHub repositories.
-- **Hackathon Permissions**: By submitting, we grant the organizers (e.g., WeMakeDevs/AWS) permission to *showcase* the project and *mention* the team. This is not a transfer of copyright.
 
-## 2. Open Source Compliance
-- **AWS Open Source**: If utilizing AWS open-source tools, be aware that while the code is free to modify, hosting it on AWS infrastructure still incurs standard compute/storage costs unless covered by the Free Tier.
-- **Third-Party Libraries**: 
-  - Ensure all Flutter packages (e.g., in `pubspec.yaml`) use permissible licenses (MIT, Apache 2.0).
-  - Maintain attribution for third-party libraries, models, and assets in an "About" or "Licenses" screen in the app.
+- **Full Creator Ownership**: All original code, UI assets, database schemas, and neural network models created for **Last Pawn** remain the exclusive property of the project authors.
+- **Hackathon Disclosures (e.g. Winter Hacks / AWS Events)**:
+  - Submitting Last Pawn to hackathons grants organizers permission to *showcase* and *demonstrate* the application.
+  - Submission **does not** transfer copyright or ownership rights to hackathon sponsors or organizers.
 
-## 3. Post-Hackathon Control
-After submission, the team retains the right to:
-- Terminate temporary AWS instances.
-- Download all datasets and model weights.
-- Commercialize the application.
+---
+
+## 2. Open-Source Licensing & Attribution
+
+Last Pawn utilizes open-source libraries under permissive licenses:
+
+| Asset / Package | License | Usage |
+| --- | --- | --- |
+| **Flutter SDK** | BSD 3-Clause | Core Application Framework |
+| **Cupertino Icons** | MIT | Standard iOS/Material iconography |
+| **Material UI** | Apache 2.0 / MIT | UI components |
+
+---
+
+## 3. Compliance Rules
+
+1. **Third-Party Attribution**: All third-party fonts, piece asset vectors, and sounds are licensed for commercial and non-commercial redistribution.
+2. **Data Privacy**: No personally identifiable information (PII) is sold or shared. Match logs contain only anonymized user tokens and FEN strings.

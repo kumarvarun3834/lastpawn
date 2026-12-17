@@ -1,20 +1,41 @@
-# Infrastructure & Deployment
+# ☁️ Infrastructure & Deployment
 
-## 1. PvP Data Layer (Firebase)
-Used primarily for Online Multiplayer matchmaking and move synchronization.
-- **Service**: Cloud Firestore.
-- **Reasoning**: Easy real-time snapshot listeners for turn-based state updates.
-- **Limits**: We must stay within the 50K read/20K write daily free tier for the MVP. We will achieve this by writing only once per turn rather than continuously syncing timer milliseconds.
+This document outlines the cloud deployment architecture and zero-cost strategy for **Last Pawn**.
 
-## 2. Bot Engine Hosting (AWS)
-Based on the hackathon deployment plan ([`chess_bot_design.md`](../chats/chess_bot_design.md)):
-- **Role**: Remote computation environment for the C++ neural chess engine.
-- **Temporary Setup**:
-  - AWS EC2 instance (e.g., `t3.medium` or GPU instance if required for NN).
-  - Target Region: `ap-south-1` (or geographically appropriate).
-  - Web Server API wrapper (Node.js/Python) to accept HTTP/WS requests from the Flutter client and interface with the C++ UCI engine.
-- **Storage**: Private AWS S3 bucket for storing compiled engine artifacts and trained model weights.
+---
 
-## 3. Cost Optimization
-- **Goal**: ₹0 out-of-pocket for temporary hackathon deployment.
-- **Strategy**: Leverage AWS Free Tier limits and terminate instances immediately post-event or when idle.
+## 1. Hosting Architecture Summary
+
+```mermaid
+graph LR
+    FlutterApp[Flutter App] -->|Real-time FEN Sync| Firestore[(Firebase Firestore)]
+    FlutterApp -->|Bot Engine Queries| Microservice[Hugging Face Spaces / AWS EC2]
+```
+
+---
+
+## 2. Firebase Cloud Firestore (PvP Backend)
+
+### Quota Management & Free Tier Targets
+Firebase Cloud Firestore offers a daily free allowance per project:
+- **Document Reads**: 50,000 / day
+- **Document Writes**: 20,000 / day
+- **Storage**: 1 GiB
+
+### Optimization Strategy
+1. **Single-Doc Per Match**: Entire match state stored in `/matches/{matchId}` rather than subcollections per move.
+2. **Turn-Based Delta Updates**: Firestore write is triggered *only* upon completing a verified legal move (1 write per turn).
+3. **Timer Offloading**: Countdown timers run client-side; server timestamp is written only on turn change.
+
+---
+
+## 3. Engine Microservice Hosting (AWS / Hugging Face)
+
+### Primary Hosting: Hugging Face Spaces (Zero-Cost Container)
+- **Deployment**: Docker container running the compiled C++ UCI engine behind a FastAPI / Node.js wrapper.
+- **Cost**: 100% Free CPU Tier with 16GB RAM, ideal for continuous bot evaluation.
+
+### Secondary Option: AWS EC2 (Hackathon / Production)
+- **Instance**: `t3.medium` or `c5.large` in `ap-south-1` region.
+- **Storage**: Private S3 bucket for compiled binaries and neural network weights.
+- **Auto-Shutdown**: Scripted lifecycle rules to turn off compute instances when idle to ensure zero out-of-pocket expenses.

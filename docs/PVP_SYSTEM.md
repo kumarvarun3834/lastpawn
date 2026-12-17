@@ -1,41 +1,82 @@
-# PvP System Design
+# ⚔️ Player vs Player (PvP) System Specification
 
-The Player-vs-Player (PvP) system is the foundational phase of Last Pawn. It establishes the core rules of chess, board state management, and player interactions.
+The PvP system is the foundational module of **Last Pawn**, enabling both offline same-device competition and online real-time multiplayer.
 
-## 1. Game State Management
-- **Notation**: FEN (Forsyth-Edwards Notation) is used as the single source of truth for the board state.
-- **Move Log**: Standard Algebraic Notation (SAN) array (e.g., `[e4, e5, Nf3, Nc6]`).
-- **Core Package**: Use or implement a Dart-based chess logic package (e.g., `chess` or custom engine) to handle:
-  - Move generation (Legal moves).
-  - Validation (Pins, Checks).
-  - Special Moves (En Passant, Castling, Promotion).
-  - Game End Conditions (Checkmate, Stalemate, 50-move rule, 3-fold repetition).
+---
 
-## 2. Local Mode (Pass & Play)
-- Single device operation.
-- **Turn Toggle**: System enforces alternating turns (White -> Black -> White).
-- **Board Orientation**: Optional setting to auto-flip the board after every turn, or keep it static.
-- **Clock**: Synchronized local timers for White and Black. When a move is completed, the active timer pauses and the opponent's timer resumes.
+## 1. Local Pass & Play Mode
 
-## 3. Online Mode (Networked Multiplayer)
-### Syncing Strategy
-To optimize database read/writes and minimize latency (respecting Firestore free tier limits):
-- **Avoid**: Syncing the entire board state object continuously.
-- **Do**: Sync the `FEN` string and the `Move Tuple` (`from`, `to`, `promotion`) on every turn.
+### Overview
+Local Pass & Play allows two human players to play on a single shared device screen.
 
-### Firestore vs AWS Stream Limits
-Based on the design docs ([`chess_bot_design_2.md`](../chats/chess_bot_design_2.md)):
-- **Firestore Free Tier**:
-  - 50,000 Reads/day
-  - 20,000 Writes/day
-  - Real-time listeners map well to turn-based chess.
-- **Approach**: 
-  - A `matches` collection.
-  - Document ID = Room Code (e.g., `MATCH-123456`).
-  - Document fields: `fen`, `lastMove`, `whiteTimeLeft`, `blackTimeLeft`, `turn`, `status`.
+### Features
+- **Alternating Turn Enforcement**: Input is locked for the non-active player's pieces.
+- **Clock Manager**: Two independent timers (White and Black) counting down based on the selected time format (e.g., Blitz `3|2`, Rapid `10|0`, Custom).
+- **Captured Piece Tracker**: Displays material count and point lead (e.g., `+3` for White) at the top/bottom player headers.
+- **Board Orientation Options**:
+  - *Fixed View*: White remains at the bottom throughout the match.
+  - *Auto-Flip View*: The board rotates 180 degrees automatically at the end of each turn.
 
-### Matchmaking Flow
-1. Player 1 creates a match -> Gets a 6-digit join code -> Listens to document.
-2. Player 2 enters the code -> Joins match -> Sets `status: active`.
-3. UI initializes board based on assigned colors.
-4. Players emit move updates to Firestore; opponent client receives update, validates locally, and visually moves the piece.
+---
+
+## 2. Online Multiplayer Mode
+
+### Overview
+Online PvP enables remote players to connect via room codes and play in real time with synchronized game state.
+
+### Firestore Database Schema
+
+To minimize database writes and stay well within free-tier quotas (50,000 reads / 20,000 writes daily), each match is stored as a single lightweight document in the `matches` collection.
+
+#### Document Path: `/matches/{matchId}`
+
+```json
+{
+  "matchId": "Pawn-789234",
+  "status": "active",
+  "createdById": "user_white_abc",
+  "whitePlayer": {
+    "uid": "user_white_abc",
+    "displayName": "GrandmasterX",
+    "connected": true
+  },
+  "blackPlayer": {
+    "uid": "user_black_xyz",
+    "displayName": "KnightRider",
+    "connected": true
+  },
+  "currentTurn": "W",
+  "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+  "lastMove": {
+    "from": "e2",
+    "to": "e4",
+    "san": "e4"
+  },
+  "clocks": {
+    "whiteTimeMs": 600000,
+    "blackTimeMs": 600000,
+    "lastTurnTimestamp": 1765980000000
+  },
+  "winner": null,
+  "endReason": null
+}
+```
+
+---
+
+## 3. Room Lifecycle & State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> LOBBY_CREATED: Host generates 6-digit code
+    LOBBY_CREATED --> MATCH_ACTIVE: Opponent enters code & joins
+    MATCH_ACTIVE --> TURN_WHITE: White's turn
+    TURN_WHITE --> TURN_BLACK: White plays legal move
+    TURN_BLACK --> TURN_WHITE: Black plays legal move
+    MATCH_ACTIVE --> GAME_OVER: Checkmate / Resignation / Timeout / Draw
+    GAME_OVER --> [*]
+```
+
+### Connection & Disconnect Handling
+- **Heartbeat Listener**: Monitors `connected` status. If a player disconnects, a 30-second reconnection timer begins before declaring victory by abandonment.
+- **Latency Compensation**: Clocks are recalculated using server timestamps (`lastTurnTimestamp`) to eliminate client-side lag exploitation.
