@@ -1,6 +1,6 @@
-# chessly
+# Last Pawn
 
-A new Flutter project.
+Real-time Cross-Platform Chess Platform built with Flutter.
 
 ## Getting Started
 

@@ -1,18 +1,18 @@
-# Chessly System Architecture
+# Last Pawn System Architecture
 
 ## Overview
-Chessly is a modern, cross-platform chess application built with Flutter. It features both a fully functional Player-vs-Player (PvP) mode (Local & Online) and an advanced custom neural chess engine (Bot mode).
+Last Pawn is a modern, cross-platform chess application built with Flutter. It features both a fully functional Player-vs-Player (PvP) mode (Local & Online) and an advanced custom neural chess engine (Bot mode).
 
 ## Tech Stack
 - **Frontend / Mobile Client**: Flutter (Dart)
-- **Backend / Real-time Sync (PvP)**: Firebase Firestore / WebSockets
+- **Backend / Real-time Sync (PvP)**: PocketBase (Hugging Face Spaces) / Firebase Firestore Archive
 - **Chess Bot Engine**: Custom Neural Engine (C++)
 - **Bot Infrastructure**: AWS (EC2/S3 for Hackathon / Production deployment)
 
 ## High-Level Architecture Diagram
 ```mermaid
 graph TD
-    Client[Flutter Client - Chessly App]
+    Client[Flutter Client - Last Pawn App]
     
     subgraph UI Layer
         UI_Board[Chess Board Widget]

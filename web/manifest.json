@@ -1,11 +1,11 @@
 {
-    "name": "chessly",
-    "short_name": "chessly",
+    "name": "Last Pawn",
+    "short_name": "Last Pawn",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Last Pawn - Real-time Chess Platform.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

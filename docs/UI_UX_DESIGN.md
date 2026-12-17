@@ -1,7 +1,7 @@
 # UI/UX Design Guidelines
 
 ## Brand Identity
-- **Name**: Chessly
+- **Name**: Last Pawn
 - **Logo**: A chess knight serving as the central symbol.
 - **Theme Concept**: Premium, elegant, and sophisticated.
 
