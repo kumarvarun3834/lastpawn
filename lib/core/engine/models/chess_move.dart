@@ -23,7 +23,25 @@ class ChessMove {
   });
 
   String toUci() {
-    final promoChar = promotion != null ? promotion!.symbol.toLowerCase() : '';
+    String promoChar = '';
+    if (promotion != null) {
+      switch (promotion!) {
+        case PieceType.queen:
+          promoChar = 'q';
+          break;
+        case PieceType.rook:
+          promoChar = 'r';
+          break;
+        case PieceType.bishop:
+          promoChar = 'b';
+          break;
+        case PieceType.knight:
+          promoChar = 'n';
+          break;
+        default:
+          promoChar = 'q';
+      }
+    }
     return '${from.algebraic}${to.algebraic}$promoChar';
   }
 }

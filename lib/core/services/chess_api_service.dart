@@ -65,15 +65,16 @@ class ChessApiService {
     int depth = 12,
   }) async {
     try {
+      final bodyMap = <String, dynamic>{'pgn': pgn, 'depth': depth};
+      if (userId != null) {
+        bodyMap['userId'] = userId;
+      }
+
       final response = await _client
           .post(
             Uri.parse('${ApiConfig.httpBaseUrl}${ApiConfig.analyzeEndpoint}'),
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'pgn': pgn,
-              if (userId != null) 'userId': userId,
-              'depth': depth,
-            }),
+            body: jsonEncode(bodyMap),
           )
           .timeout(const Duration(seconds: 30));
 

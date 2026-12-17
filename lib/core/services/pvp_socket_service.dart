@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:flutter/foundation.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 
 import '../config/api_config.dart';
 
 class PvPSocketService {
-  IO.Socket? _socket;
+  socket_io.Socket? _socket;
   bool _isConnected = false;
 
   bool get isConnected => _isConnected;
@@ -45,9 +46,9 @@ class PvPSocketService {
   void connect() {
     if (_socket != null && _socket!.connected) return;
 
-    _socket = IO.io(
+    _socket = socket_io.io(
       ApiConfig.wsBaseUrl,
-      IO.OptionBuilder()
+      socket_io.OptionBuilder()
           .setTransports(['websocket', 'polling'])
           .disableAutoConnect()
           .build(),
@@ -55,17 +56,17 @@ class PvPSocketService {
 
     _socket!.onConnect((_) {
       _isConnected = true;
-      print('[PvPSocketService] Connected to backend WS: ${_socket!.id}');
+      debugPrint('[PvPSocketService] Connected to backend WS: ${_socket!.id}');
     });
 
     _socket!.onDisconnect((_) {
       _isConnected = false;
-      print('[PvPSocketService] Disconnected from backend WS');
+      debugPrint('[PvPSocketService] Disconnected from backend WS');
     });
 
     _socket!.onConnectError((data) {
       _isConnected = false;
-      print('[PvPSocketService] Connection Error: $data');
+      debugPrint('[PvPSocketService] Connection Error: $data');
       _errorController.add({
         'code': 'CONNECT_ERROR',
         'message': data.toString(),

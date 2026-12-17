@@ -27,33 +27,35 @@ class GameModeCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.all(16.0),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppColors.backgroundDark,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppColors.gold.withAlpha(80)),
                 ),
-                child: Icon(icon, color: AppColors.gold, size: 30),
+                child: Icon(icon, color: AppColors.gold, size: 28),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.ivory,
-                            ),
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.ivory,
                           ),
                         ),
                         Container(
@@ -81,7 +83,7 @@ class GameModeCard extends StatelessWidget {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         color: AppColors.ivoryMuted,
                       ),
                     ),
@@ -92,7 +94,7 @@ class GameModeCard extends StatelessWidget {
               const Icon(
                 Icons.arrow_forward_ios,
                 color: AppColors.gold,
-                size: 16,
+                size: 14,
               ),
             ],
           ),
