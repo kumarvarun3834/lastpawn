@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../main_navigation_screen.dart';
@@ -68,6 +69,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _controller.forward();
+    FirebaseHelper().ensureAuthenticated();
 
     // Navigate to MainNavigationScreen after 2.6 seconds
     Timer(const Duration(milliseconds: 2600), () {

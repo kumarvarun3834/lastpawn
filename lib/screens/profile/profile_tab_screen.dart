@@ -1,7 +1,10 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_defaults.dart';
+import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
+import '../auth/auth_screen.dart';
 
 class ProfileTabScreen extends StatefulWidget {
   final VoidCallback? onOpenDrawer;
@@ -16,6 +19,129 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   bool soundEnabled = true;
   bool hapticsEnabled = true;
   String selectedTheme = 'Gold & Ivory';
+
+  String currentName = AppDefaults.playerName;
+  String currentUsername = 'player_0001';
+
+  void _showEditProfileDialog() {
+    final nameController = TextEditingController(text: currentName);
+    final usernameController = TextEditingController(text: currentUsername);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.gold, width: 1.5),
+        ),
+        title: const Text(
+          'Edit Profile',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Display Name (User Managed)',
+              style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: nameController,
+              style: const TextStyle(color: AppColors.ivory),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: AppColors.backgroundDark,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Username Handle (User Managed)',
+              style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: usernameController,
+              style: const TextStyle(color: AppColors.ivory),
+              decoration: InputDecoration(
+                prefixText: '@',
+                prefixStyle: const TextStyle(color: AppColors.gold),
+                filled: true,
+                fillColor: AppColors.backgroundDark,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Note: Elo ratings, Rank tiers, and match stats are managed automatically by the backend.',
+              style: TextStyle(color: AppColors.ivoryMuted, fontSize: 11),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.ivoryMuted),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.gold,
+              foregroundColor: AppColors.backgroundDark,
+            ),
+            onPressed: () async {
+              final uid = FirebaseHelper().currentUserId;
+              final newName = nameController.text.trim();
+              final newUsername = usernameController.text.trim();
+
+              if (uid != null) {
+                final messenger = ScaffoldMessenger.of(context);
+                final navigator = Navigator.of(context);
+                final success = await FirebaseHelper().updateUserProfile(
+                  uid: uid,
+                  name: newName,
+                  username: newUsername,
+                );
+                if (!mounted) return;
+                navigator.pop();
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      success
+                          ? 'Profile updated successfully!'
+                          : 'Username already taken or invalid.',
+                    ),
+                  ),
+                );
+              } else {
+                setState(() {
+                  if (newName.isNotEmpty) currentName = newName;
+                  if (newUsername.isNotEmpty) {
+                    currentUsername = newUsername.toLowerCase();
+                  }
+                });
+                Navigator.pop(context);
+              }
+            },
+            child: const Text(
+              'Save',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +165,14 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             letterSpacing: 1.2,
           ),
         ),
+        actions: [
+          IconButton(
+            iconSize: 20,
+            icon: const Icon(Icons.edit, color: AppColors.gold),
+            tooltip: 'Edit Profile',
+            onPressed: _showEditProfileDialog,
+          ),
+        ],
         backgroundColor: AppColors.surfaceDark,
       ),
       body: SafeArea(
@@ -222,6 +356,51 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   }
 
   Widget _buildProfileHeader() {
+    final uid = FirebaseHelper().currentUserId;
+
+    if (uid == null) {
+      return _buildProfileHeaderContent(
+        name: currentName,
+        username: currentUsername,
+        elo: AppDefaults.playerElo,
+        rank: AppDefaults.playerRank,
+      );
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseHelper().streamUserProfile(uid),
+      builder: (context, profileSnapshot) {
+        final profileData = profileSnapshot.data?.data();
+        final name = profileData?['name'] as String? ?? currentName;
+        final username = profileData?['username'] as String? ?? currentUsername;
+
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: FirebaseHelper().streamUserStats(uid),
+          builder: (context, statsSnapshot) {
+            final statsData = statsSnapshot.data?.data();
+            final elo =
+                (statsData?['elo'] as num?)?.toInt() ?? AppDefaults.playerElo;
+            final rank =
+                statsData?['rank'] as String? ?? AppDefaults.playerRank;
+
+            return _buildProfileHeaderContent(
+              name: name,
+              username: username,
+              elo: elo,
+              rank: rank,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildProfileHeaderContent({
+    required String name,
+    required String username,
+    required int elo,
+    required String rank,
+  }) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -245,18 +424,34 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  AppDefaults.playerName,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.gold,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.gold,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.edit,
+                        color: AppColors.gold,
+                        size: 18,
+                      ),
+                      tooltip: 'Edit Name & Handle',
+                      onPressed: _showEditProfileDialog,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                const Text(
-                  'ID: ${AppDefaults.playerId}',
-                  style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
+                Text(
+                  '@$username',
+                  style: const TextStyle(
+                    color: AppColors.ivoryMuted,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -271,9 +466,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: AppColors.gold),
                       ),
-                      child: const Text(
-                        'ELO ${AppDefaults.playerElo}',
-                        style: TextStyle(
+                      child: Text(
+                        'ELO $elo',
+                        style: const TextStyle(
                           color: AppColors.gold,
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
@@ -291,9 +486,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: Colors.purpleAccent),
                       ),
-                      child: const Text(
-                        AppDefaults.playerRank,
-                        style: TextStyle(
+                      child: Text(
+                        rank,
+                        style: const TextStyle(
                           color: Colors.purpleAccent,
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
@@ -377,6 +572,48 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             ),
             value: hapticsEnabled,
             onChanged: (val) => setState(() => hapticsEnabled = val),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: Icon(
+              FirebaseHelper().isAnonymous ? Icons.login : Icons.logout,
+              color: FirebaseHelper().isAnonymous
+                  ? AppColors.gold
+                  : Colors.redAccent,
+            ),
+            title: Text(
+              FirebaseHelper().isAnonymous
+                  ? 'Sign In / Register'
+                  : 'Sign Out Account',
+              style: TextStyle(
+                color: FirebaseHelper().isAnonymous
+                    ? AppColors.gold
+                    : Colors.redAccent,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: Text(
+              FirebaseHelper().isAnonymous
+                  ? 'Sign in to sync your stats across devices'
+                  : 'Logged in as ${FirebaseHelper().currentUser?.email ?? "User"}',
+              style: const TextStyle(color: AppColors.ivoryMuted, fontSize: 11),
+            ),
+            onTap: () async {
+              if (FirebaseHelper().isAnonymous) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AuthScreen()),
+                );
+              } else {
+                await FirebaseHelper().signOut();
+                if (!mounted) return;
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AuthScreen()),
+                  (route) => false,
+                );
+              }
+            },
           ),
         ],
       ),

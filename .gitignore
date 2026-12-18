@@ -46,3 +46,15 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase & Secret Config Files
+**/google-services.json
+**/GoogleService-Info.plist
+**/firebase_options.dart
+*.keystore
+*.jks
+*.key
+*.pem
+.env
+.env.*
+

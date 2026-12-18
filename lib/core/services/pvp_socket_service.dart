@@ -46,11 +46,11 @@ class PvPSocketService {
   void connect() {
     if (_socket != null && _socket!.connected) return;
 
-    // Use polling first, then upgrade to websocket (required for Cloudflare/HF Spaces proxy)
+    // Use direct websocket transport to prevent Cloudflare / HF Space proxy polling upgrade failures
     _socket = socket_io.io(
       ApiConfig.wsBaseUrl,
       socket_io.OptionBuilder()
-          .setTransports(['polling', 'websocket'])
+          .setTransports(['websocket'])
           .disableAutoConnect()
           .enableForceNew()
           .enableReconnection()

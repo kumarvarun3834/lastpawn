@@ -1,16 +1,121 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/engine/chess_board.dart';
+import '../../core/engine/models/board_square.dart';
+import '../../core/engine/models/chess_move.dart';
+import '../../core/engine/models/piece.dart';
+import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
+import '../auth/widgets/auth_prompt_dialog.dart';
+import '../pvp/local/widgets/chess_board_widget.dart';
+import '../pvp/online/online_pvp_screen.dart';
+import 'widgets/color_selection_animation_dialog.dart';
 import 'widgets/game_mode_card.dart';
 import 'widgets/game_setup_modal.dart';
 import 'widgets/quick_access_section.dart';
 import 'widgets/recent_matches_section.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   final VoidCallback? onOpenDrawer;
 
   const DashboardScreen({super.key, this.onOpenDrawer});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  late ChessBoard _previewBoard;
+  BoardSquare? _selectedSquare;
+  List<ChessMove> _legalMoves = [];
+
+  // Quick Play Inline State (Rendered Directly on Screen)
+  int _quickPlayMinutes = 5;
+  String _quickPlaySide = 'random';
+
+  @override
+  void initState() {
+    super.initState();
+    _previewBoard = ChessBoard();
+  }
+
+  void _onPreviewSquareTapped(BoardSquare square) {
+    final piece = _previewBoard.getPiece(square);
+    if (_selectedSquare != null) {
+      final matchingMove = _legalMoves.firstWhere(
+        (m) => m.to == square,
+        orElse: () => ChessMove(
+          from: const BoardSquare(-1, -1),
+          to: const BoardSquare(-1, -1),
+          piece: const Piece(type: PieceType.pawn, color: PieceColor.white),
+          san: '',
+        ),
+      );
+      if (matchingMove.from.isValid) {
+        setState(() {
+          _previewBoard.makeMove(matchingMove);
+          _selectedSquare = null;
+          _legalMoves = [];
+        });
+        return;
+      }
+    }
+    if (piece != null && piece.color == _previewBoard.currentTurn) {
+      setState(() {
+        _selectedSquare = square;
+        _legalMoves = _previewBoard.getLegalMoves(square);
+      });
+    } else {
+      setState(() {
+        _selectedSquare = null;
+        _legalMoves = [];
+      });
+    }
+  }
+
+  Widget _inlineSideChoiceChip(String label, String value) {
+    final isSelected = _quickPlaySide == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      selectedColor: AppColors.gold,
+      backgroundColor: AppColors.backgroundDark,
+      labelStyle: TextStyle(
+        color: isSelected ? AppColors.backgroundDark : AppColors.ivory,
+        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+      ),
+      onSelected: (val) {
+        if (val) setState(() => _quickPlaySide = value);
+      },
+    );
+  }
+
+  void _startQuickMatch() {
+    if (FirebaseHelper().isAnonymous) {
+      AuthPromptDialog.show(context, 'Quick Play Online');
+      return;
+    }
+
+    PieceColor? preferredColor;
+    if (_quickPlaySide == 'white') {
+      preferredColor = PieceColor.white;
+    } else if (_quickPlaySide == 'black') {
+      preferredColor = PieceColor.black;
+    }
+
+    ColorSelectionAnimationDialog.show(context, _quickPlaySide, () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => OnlinePvPScreen(
+            initialTimeSeconds: _quickPlayMinutes * 60,
+            preferredColor: preferredColor,
+          ),
+        ),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +127,7 @@ class DashboardScreen extends StatelessWidget {
           icon: const Icon(Icons.menu, color: AppColors.gold),
           onPressed: () {
             debugPrint('[DEV CLICK] Hamburger menu clicked in Dashboard');
-            onOpenDrawer?.call();
+            widget.onOpenDrawer?.call();
           },
         ),
         title: Row(
@@ -47,124 +152,254 @@ class DashboardScreen extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final double width = constraints.maxWidth;
+            final bool isWideScreen = width >= 750;
+            final bool isSmall = width < 600;
 
-            bool isSmall = width < 600;
-            bool isExtraLarge = width >= 1200;
-
-            final contentWidth = isExtraLarge ? 1200.0 : width;
-
-            return Center(
-              child: SizedBox(
-                width: contentWidth,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.all(isSmall ? 16.0 : 24.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Header & Identity (Removed per user feedback)
-
-                      const SizedBox(height: 16),
-
-                      const Text(
-                        'GAME MODES',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.gold,
-                          letterSpacing: 1.5,
-                        ),
+            final dashboardContent = SingleChildScrollView(
+              padding: EdgeInsets.all(isSmall ? 16.0 : 24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Quick Play Direct Render Card
+                  Card(
+                    color: AppColors.surfaceCard,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: AppColors.gold, width: 1.5),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.flash_on,
+                                color: AppColors.gold,
+                                size: 24,
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'QUICK PLAY',
+                                style: TextStyle(
+                                  color: AppColors.gold,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          const Divider(color: AppColors.backgroundDark),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'TIMER TEMPLATE',
+                            style: TextStyle(
+                              color: AppColors.gold,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [1, 3, 5, 10].map((mins) {
+                              final isSelected = _quickPlayMinutes == mins;
+                              return ChoiceChip(
+                                label: Text('$mins min'),
+                                selected: isSelected,
+                                selectedColor: AppColors.gold,
+                                backgroundColor: AppColors.backgroundDark,
+                                labelStyle: TextStyle(
+                                  color: isSelected
+                                      ? AppColors.backgroundDark
+                                      : AppColors.ivory,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
+                                onSelected: (val) {
+                                  if (val) {
+                                    setState(() => _quickPlayMinutes = mins);
+                                  }
+                                },
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'SIDE COLOUR',
+                            style: TextStyle(
+                              color: AppColors.gold,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _inlineSideChoiceChip('White', 'white'),
+                              _inlineSideChoiceChip('Random', 'random'),
+                              _inlineSideChoiceChip('Black', 'black'),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.gold,
+                              foregroundColor: AppColors.backgroundDark,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: _startQuickMatch,
+                            child: const Text(
+                              'START QUICK MATCH',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-
-                      const SizedBox(height: 16),
-
-                      // Game Modes
-                      _buildGameModes(context, width),
-
-                      const SizedBox(height: 32),
-
-                      // Additional Sections
-                      if (!isSmall) ...[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Expanded(child: QuickAccessSection()),
-                            const SizedBox(width: 24),
-                            const Expanded(child: RecentMatchesSection()),
-                          ],
-                        ),
-                      ] else ...[
-                        const QuickAccessSection(),
-                        const SizedBox(height: 24),
-                        const RecentMatchesSection(),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
+
+                  const SizedBox(height: 28),
+
+                  const Text(
+                    'GAME MODES',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.gold,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Game Modes: List View (Computer, Online, Local Play)
+                  _buildGameModes(context),
+
+                  const SizedBox(height: 32),
+
+                  // Additional Sections
+                  if (width >= 600) ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Expanded(child: QuickAccessSection()),
+                        const SizedBox(width: 24),
+                        const Expanded(child: RecentMatchesSection()),
+                      ],
+                    ),
+                  ] else ...[
+                    const QuickAccessSection(),
+                    const SizedBox(height: 24),
+                    const RecentMatchesSection(),
+                  ],
+                ],
               ),
             );
+
+            if (isWideScreen) {
+              return Row(
+                children: [
+                  // Left Side: Pure 1:1 Chess Board Only (No text, no buttons)
+                  Expanded(
+                    flex: 1,
+                    child: Container(
+                      color: AppColors.backgroundDark,
+                      child: Center(
+                        child: AspectRatio(
+                          aspectRatio: 1.0,
+                          child: ChessBoardWidget(
+                            board: _previewBoard,
+                            selectedSquare: _selectedSquare,
+                            legalMovesForSelected: _legalMoves,
+                            isFlipped: false,
+                            inCheck: _previewBoard.isInCheck(
+                              _previewBoard.currentTurn,
+                            ),
+                            onSquareTapped: _onPreviewSquareTapped,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(
+                    thickness: 1,
+                    width: 1,
+                    color: AppColors.surfaceCard,
+                  ),
+                  // Right Side: Dashboard Home Screen
+                  Expanded(flex: 1, child: dashboardContent),
+                ],
+              );
+            }
+
+            return dashboardContent;
           },
         ),
       ),
     );
   }
 
-  Widget _buildGameModes(BuildContext context, double width) {
-    bool isWide = width >= 900;
-
-    var onlineMultiplayer = GameModeCard(
-      title: 'Play Online',
-      subtitle: 'Matchmaking & custom rooms',
-      icon: Icons.public,
-      layout: isWide ? GameModeCardLayout.standard : GameModeCardLayout.primary,
-      onTap: () {
-        GameSetupModal.show(context, GameModeType.online);
-      },
-    );
-
+  Widget _buildGameModes(BuildContext context) {
     var playVsBot = GameModeCard(
       title: 'Play Computer',
       subtitle: 'Stockfish engine',
       icon: Icons.smart_toy_outlined,
-      layout: isWide ? GameModeCardLayout.standard : GameModeCardLayout.square,
+      layout: GameModeCardLayout.standard,
       onTap: () {
-        GameSetupModal.show(context, GameModeType.bot);
+        if (FirebaseHelper().isAnonymous) {
+          AuthPromptDialog.show(context, 'Stockfish AI Computer');
+        } else {
+          GameSetupModal.show(context, GameModeType.bot);
+        }
+      },
+    );
+
+    var onlineMultiplayer = GameModeCard(
+      title: 'Play Online',
+      subtitle: 'Matchmaking & rooms',
+      icon: Icons.public,
+      layout: GameModeCardLayout.standard,
+      onTap: () {
+        if (FirebaseHelper().isAnonymous) {
+          AuthPromptDialog.show(context, 'Online Multiplayer');
+        } else {
+          GameSetupModal.show(context, GameModeType.online);
+        }
       },
     );
 
     var passAndPlay = GameModeCard(
-      title: 'Pass & Play',
-      subtitle: 'Local 1v1 match',
+      title: 'Local Play',
+      subtitle: 'Pass & Play 1v1',
       icon: Icons.people_outline,
-      layout: isWide ? GameModeCardLayout.standard : GameModeCardLayout.square,
+      layout: GameModeCardLayout.standard,
       onTap: () {
         GameSetupModal.show(context, GameModeType.local);
       },
     );
 
-    if (isWide) {
-      return Row(
-        children: [
-          Expanded(child: onlineMultiplayer),
-          const SizedBox(width: 16),
-          Expanded(child: playVsBot),
-          const SizedBox(width: 16),
-          Expanded(child: passAndPlay),
-        ],
-      );
-    } else {
-      return Column(
-        children: [
-          onlineMultiplayer,
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: playVsBot),
-              const SizedBox(width: 16),
-              Expanded(child: passAndPlay),
-            ],
-          ),
-        ],
-      );
-    }
+    return Column(
+      children: [
+        playVsBot,
+        const SizedBox(height: 12),
+        onlineMultiplayer,
+        const SizedBox(height: 12),
+        passAndPlay,
+      ],
+    );
   }
 }
