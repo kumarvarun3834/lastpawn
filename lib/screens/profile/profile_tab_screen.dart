@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/config/app_defaults.dart';
 import '../../core/services/firebase_helper.dart';
@@ -21,11 +23,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   String selectedTheme = 'Gold & Ivory';
 
   String currentName = AppDefaults.playerName;
-  String currentUsername = 'player_0001';
 
   void _showEditProfileDialog() {
     final nameController = TextEditingController(text: currentName);
-    final usernameController = TextEditingController(text: currentUsername);
 
     showDialog(
       context: context,
@@ -36,7 +36,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
           side: const BorderSide(color: AppColors.gold, width: 1.5),
         ),
         title: const Text(
-          'Edit Profile',
+          'Edit Display Name',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold),
         ),
@@ -60,28 +60,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Username Handle (User Managed)',
-              style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: usernameController,
-              style: const TextStyle(color: AppColors.ivory),
-              decoration: InputDecoration(
-                prefixText: '@',
-                prefixStyle: const TextStyle(color: AppColors.gold),
-                filled: true,
-                fillColor: AppColors.backgroundDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
             const SizedBox(height: 12),
             const Text(
-              'Note: Elo ratings, Rank tiers, and match stats are managed automatically by the backend.',
+              'Note: Your UUID is automatically assigned by Firebase Auth. Ratings and stats are managed by the backend.',
               style: TextStyle(color: AppColors.ivoryMuted, fontSize: 11),
             ),
           ],
@@ -102,15 +83,13 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             onPressed: () async {
               final uid = FirebaseHelper().currentUserId;
               final newName = nameController.text.trim();
-              final newUsername = usernameController.text.trim();
 
-              if (uid != null) {
+              if (uid != null && newName.isNotEmpty) {
                 final messenger = ScaffoldMessenger.of(context);
                 final navigator = Navigator.of(context);
                 final success = await FirebaseHelper().updateUserProfile(
                   uid: uid,
                   name: newName,
-                  username: newUsername,
                 );
                 if (!mounted) return;
                 navigator.pop();
@@ -119,16 +98,13 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                     content: Text(
                       success
                           ? 'Profile updated successfully!'
-                          : 'Username already taken or invalid.',
+                          : 'Failed to update profile.',
                     ),
                   ),
                 );
               } else {
                 setState(() {
                   if (newName.isNotEmpty) currentName = newName;
-                  if (newUsername.isNotEmpty) {
-                    currentUsername = newUsername.toLowerCase();
-                  }
                 });
                 Navigator.pop(context);
               }
@@ -137,6 +113,97 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
               'Save',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showQrChallengeDialog(BuildContext context, String uid) {
+    final challengeLink = 'https://lastpawn.web.app/challenge?uid=$uid';
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.gold, width: 1.5),
+        ),
+        title: const Text(
+          'Match Challenge QR',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Scan QR or share deep link to start an online match',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: QrImageView(
+                data: challengeLink,
+                version: QrVersions.auto,
+                size: 180.0,
+                eyeStyle: const QrEyeStyle(
+                  eyeShape: QrEyeShape.square,
+                  color: Colors.black,
+                ),
+                dataModuleStyle: const QrDataModuleStyle(
+                  dataModuleShape: QrDataModuleShape.square,
+                  color: Colors.black,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'UUID: $uid',
+              style: const TextStyle(
+                color: AppColors.gold,
+                fontSize: 10,
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: AppColors.ivoryMuted),
+            ),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.gold,
+              foregroundColor: AppColors.backgroundDark,
+            ),
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text(
+              'Copy Deep Link',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: challengeLink));
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Challenge link copied to clipboard!'),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -168,8 +235,17 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
         actions: [
           IconButton(
             iconSize: 20,
+            icon: const Icon(Icons.qr_code_2, color: AppColors.gold),
+            tooltip: 'Share Challenge QR',
+            onPressed: () {
+              final uid = FirebaseHelper().currentUserId ?? 'Guest_UUID';
+              _showQrChallengeDialog(context, uid);
+            },
+          ),
+          IconButton(
+            iconSize: 20,
             icon: const Icon(Icons.edit, color: AppColors.gold),
-            tooltip: 'Edit Profile',
+            tooltip: 'Edit Name',
             onPressed: _showEditProfileDialog,
           ),
         ],
@@ -360,8 +436,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
 
     if (uid == null) {
       return _buildProfileHeaderContent(
+        uid: 'Guest_UUID',
         name: currentName,
-        username: currentUsername,
         elo: AppDefaults.playerElo,
         rank: AppDefaults.playerRank,
       );
@@ -372,7 +448,6 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
       builder: (context, profileSnapshot) {
         final profileData = profileSnapshot.data?.data();
         final name = profileData?['name'] as String? ?? currentName;
-        final username = profileData?['username'] as String? ?? currentUsername;
 
         return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           stream: FirebaseHelper().streamUserStats(uid),
@@ -384,8 +459,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                 statsData?['rank'] as String? ?? AppDefaults.playerRank;
 
             return _buildProfileHeaderContent(
+              uid: uid,
               name: name,
-              username: username,
               elo: elo,
               rank: rank,
             );
@@ -396,8 +471,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   }
 
   Widget _buildProfileHeaderContent({
+    required String uid,
     required String name,
-    required String username,
     required int elo,
     required String rank,
   }) {
@@ -435,23 +510,39 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         color: AppColors.gold,
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.edit,
-                        color: AppColors.gold,
-                        size: 18,
-                      ),
-                      tooltip: 'Edit Name & Handle',
-                      onPressed: _showEditProfileDialog,
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(
+                            Icons.qr_code_2,
+                            color: AppColors.gold,
+                            size: 20,
+                          ),
+                          tooltip: 'Share Challenge QR',
+                          onPressed: () => _showQrChallengeDialog(context, uid),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.edit,
+                            color: AppColors.gold,
+                            size: 18,
+                          ),
+                          tooltip: 'Edit Name',
+                          onPressed: _showEditProfileDialog,
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 Text(
-                  '@$username',
+                  'UUID: $uid',
                   style: const TextStyle(
                     color: AppColors.ivoryMuted,
-                    fontSize: 12,
+                    fontSize: 10,
+                    fontFamily: 'monospace',
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 8),
                 Row(

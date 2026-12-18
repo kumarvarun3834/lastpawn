@@ -75,81 +75,151 @@ class ChessBoardWidget extends StatelessWidget {
               squareColor = AppColors.checkGlow;
             }
 
-            return GestureDetector(
-              onTap: () => onSquareTapped(square),
-              child: Container(
-                color: squareColor,
-                child: Stack(
-                  children: [
-                    if (gridFile == 0)
-                      Positioned(
-                        top: 2,
-                        left: 2,
-                        child: Text(
-                          '${8 - rank}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: isLightSquare
-                                ? AppColors.squareDark
-                                : AppColors.squareLight,
-                          ),
-                        ),
-                      ),
-                    if (gridRank == 7)
-                      Positioned(
-                        bottom: 2,
-                        right: 2,
-                        child: Text(
-                          String.fromCharCode('a'.codeUnitAt(0) + file),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: isLightSquare
-                                ? AppColors.squareDark
-                                : AppColors.squareLight,
-                          ),
-                        ),
-                      ),
-                    if (piece != null)
-                      Center(
-                        child: Text(
-                          piece.symbol,
-                          style: TextStyle(
-                            fontSize: 36,
-                            height: 1.0,
-                            color: piece.color == PieceColor.white
-                                ? AppColors.ivory
-                                : Colors.black,
-                            shadows: const [
-                              Shadow(
-                                blurRadius: 3.0,
-                                color: Colors.black45,
-                                offset: Offset(1, 2),
+            return DragTarget<BoardSquare>(
+              onWillAcceptWithDetails: (details) {
+                final fromSquare = details.data;
+                final legalMoves = board.getLegalMoves(fromSquare);
+                return legalMoves.any((m) => m.to == square);
+              },
+              onAcceptWithDetails: (details) {
+                final fromSquare = details.data;
+                onSquareTapped(fromSquare);
+                onSquareTapped(square);
+              },
+              builder: (context, candidateData, rejectedData) {
+                return GestureDetector(
+                  onTap: () => onSquareTapped(square),
+                  child: Container(
+                    color: squareColor,
+                    child: Stack(
+                      children: [
+                        if (gridFile == 0)
+                          Positioned(
+                            top: 2,
+                            left: 2,
+                            child: Text(
+                              '${8 - rank}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: isLightSquare
+                                    ? AppColors.squareDark
+                                    : AppColors.squareLight,
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    if (isLegalTarget)
-                      Center(
-                        child: Container(
-                          width: piece != null ? 32 : 14,
-                          height: piece != null ? 32 : 14,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: piece != null
-                                ? Colors.transparent
-                                : AppColors.squareLegalDot,
-                            border: piece != null
-                                ? Border.all(color: AppColors.gold, width: 3)
-                                : null,
+                        if (gridRank == 7)
+                          Positioned(
+                            bottom: 2,
+                            right: 2,
+                            child: Text(
+                              String.fromCharCode('a'.codeUnitAt(0) + file),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: isLightSquare
+                                    ? AppColors.squareDark
+                                    : AppColors.squareLight,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                        if (piece != null)
+                          Center(
+                            child: piece.color == board.currentTurn
+                                ? Draggable<BoardSquare>(
+                                    data: square,
+                                    feedback: Material(
+                                      color: Colors.transparent,
+                                      child: Text(
+                                        piece.symbol,
+                                        style: TextStyle(
+                                          fontSize: 48,
+                                          color: piece.color == PieceColor.white
+                                              ? AppColors.ivory
+                                              : Colors.black,
+                                          shadows: const [
+                                            Shadow(
+                                              blurRadius: 6.0,
+                                              color: Colors.black54,
+                                              offset: Offset(2, 3),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    childWhenDragging: Opacity(
+                                      opacity: 0.3,
+                                      child: Text(
+                                        piece.symbol,
+                                        style: TextStyle(
+                                          fontSize: 36,
+                                          height: 1.0,
+                                          color: piece.color == PieceColor.white
+                                              ? AppColors.ivory
+                                              : Colors.black,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      piece.symbol,
+                                      style: TextStyle(
+                                        fontSize: 36,
+                                        height: 1.0,
+                                        color: piece.color == PieceColor.white
+                                            ? AppColors.ivory
+                                            : Colors.black,
+                                        shadows: const [
+                                          Shadow(
+                                            blurRadius: 3.0,
+                                            color: Colors.black45,
+                                            offset: Offset(1, 2),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : Text(
+                                    piece.symbol,
+                                    style: TextStyle(
+                                      fontSize: 36,
+                                      height: 1.0,
+                                      color: piece.color == PieceColor.white
+                                          ? AppColors.ivory
+                                          : Colors.black,
+                                      shadows: const [
+                                        Shadow(
+                                          blurRadius: 3.0,
+                                          color: Colors.black45,
+                                          offset: Offset(1, 2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                          ),
+                        if (isLegalTarget)
+                          Center(
+                            child: Container(
+                              width: piece != null ? 32 : 14,
+                              height: piece != null ? 32 : 14,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: piece != null
+                                    ? Colors.transparent
+                                    : AppColors.squareLegalDot,
+                                border: piece != null
+                                    ? Border.all(
+                                        color: AppColors.gold,
+                                        width: 3,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             );
           },
         ),

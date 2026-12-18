@@ -40,6 +40,10 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
   bool isGameActive = false;
   GameStatus gameStatus = GameStatus.active;
 
+  ChessMove? preMove;
+  BoardSquare? preMoveSelectedSquare;
+  List<ChessMove> preMoveLegalMoves = [];
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +92,9 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
       board.reset();
       selectedSquare = null;
       legalMovesForSelected = [];
+      preMove = null;
+      preMoveSelectedSquare = null;
+      preMoveLegalMoves = [];
       whiteTimeSeconds = widget.initialTimeSeconds;
       blackTimeSeconds = widget.initialTimeSeconds;
       isFlipped = false;
@@ -102,66 +109,121 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
 
     final pieceAtSquare = board.getPiece(square);
 
-    if (selectedSquare != null) {
-      final matchingMoves = legalMovesForSelected
-          .where((m) => m.to == square)
-          .toList();
-
-      if (matchingMoves.isNotEmpty) {
-        ChessMove move = matchingMoves.first;
-
-        if (matchingMoves.length > 1 || move.promotion != null) {
-          final PieceColor currentColor = board.currentTurn;
-          final selectedType = await PawnPromotionDialog.show(
-            context,
-            currentColor,
-          );
-          if (selectedType == null) return;
-
-          move = matchingMoves.firstWhere(
-            (m) => m.promotion == selectedType,
-            orElse: () => matchingMoves.first,
-          );
-        }
-
+    // 1. Regular turn move selection
+    if (board.currentTurn == (pieceAtSquare?.color ?? board.currentTurn) ||
+        selectedSquare != null) {
+      if (pieceAtSquare != null && pieceAtSquare.color == board.currentTurn) {
         setState(() {
-          board.makeMove(move);
-          selectedSquare = null;
-          legalMovesForSelected = [];
-
-          if (autoFlipBoard) {
-            isFlipped = board.currentTurn == PieceColor.black;
-          }
-
-          final status = board.getGameStatus();
-          if (status != GameStatus.active) {
-            gameStatus = status;
-            isGameActive = false;
-            if (status == GameStatus.checkmate) {
-              final winner = board.currentTurn == PieceColor.white
-                  ? 'Black'
-                  : 'White';
-              _showGameOverDialog('Checkmate! $winner Wins 🏆');
-            } else if (status == GameStatus.stalemate) {
-              _showGameOverDialog('Stalemate! Game Draw 🤝');
-            }
-          }
+          selectedSquare = square;
+          legalMovesForSelected = board.getLegalMoves(square);
+          preMove = null;
+          preMoveSelectedSquare = null;
+          preMoveLegalMoves = [];
         });
         return;
       }
+
+      if (selectedSquare != null) {
+        final matchingMoves = legalMovesForSelected
+            .where((m) => m.to == square)
+            .toList();
+
+        if (matchingMoves.isNotEmpty) {
+          ChessMove move = matchingMoves.first;
+
+          if (matchingMoves.length > 1 || move.promotion != null) {
+            final PieceColor currentColor = board.currentTurn;
+            final selectedType = await PawnPromotionDialog.show(
+              context,
+              currentColor,
+            );
+            if (selectedType == null) return;
+
+            move = matchingMoves.firstWhere(
+              (m) => m.promotion == selectedType,
+              orElse: () => matchingMoves.first,
+            );
+          }
+
+          setState(() {
+            board.makeMove(move);
+            selectedSquare = null;
+            legalMovesForSelected = [];
+
+            // Check and execute pre-move if scheduled
+            _checkAndExecutePreMove();
+
+            if (autoFlipBoard) {
+              isFlipped = board.currentTurn == PieceColor.black;
+            }
+
+            final status = board.getGameStatus();
+            if (status != GameStatus.active) {
+              gameStatus = status;
+              isGameActive = false;
+              if (status == GameStatus.checkmate) {
+                final winner = board.currentTurn == PieceColor.white
+                    ? 'Black'
+                    : 'White';
+                _showGameOverDialog('Checkmate! $winner Wins 🏆');
+              } else if (status == GameStatus.stalemate) {
+                _showGameOverDialog('Stalemate! Game Draw 🤝');
+              }
+            }
+          });
+          return;
+        }
+      }
     }
 
-    if (pieceAtSquare != null && pieceAtSquare.color == board.currentTurn) {
+    // 2. Pre-move scheduling (when it's opponent's turn)
+    if (pieceAtSquare != null && pieceAtSquare.color != board.currentTurn) {
       setState(() {
-        selectedSquare = square;
-        legalMovesForSelected = board.getLegalMoves(square);
-      });
-    } else {
-      setState(() {
+        preMoveSelectedSquare = square;
+        preMoveLegalMoves = board.getPseudoLegalMoves(square);
         selectedSquare = null;
         legalMovesForSelected = [];
       });
+      return;
     }
+
+    if (preMoveSelectedSquare != null) {
+      final matchingPreMoves = preMoveLegalMoves
+          .where((m) => m.to == square)
+          .toList();
+
+      if (matchingPreMoves.isNotEmpty) {
+        setState(() {
+          preMove = matchingPreMoves.first;
+          preMoveSelectedSquare = null;
+          preMoveLegalMoves = [];
+        });
+        debugPrint(
+          '[PreMove] Pre-move scheduled successfully: ${preMove?.san}',
+        );
+        return;
+      }
+    }
+  }
+
+  void _checkAndExecutePreMove() {
+    if (preMove == null) return;
+    final legalMoves = board.getLegalMoves(preMove!.from);
+    final validMove = legalMoves.any(
+      (m) => m.from == preMove!.from && m.to == preMove!.to,
+    );
+
+    if (validMove) {
+      final actualMove = legalMoves.firstWhere(
+        (m) => m.from == preMove!.from && m.to == preMove!.to,
+        orElse: () => preMove!,
+      );
+      board.makeMove(actualMove);
+      debugPrint('[PreMove] Executed scheduled pre-move successfully');
+    } else {
+      debugPrint('[PreMove] Scheduled pre-move was illegal, discarded');
+    }
+    preMove = null;
   }
 
   void _showGameOverDialog(String message) {
