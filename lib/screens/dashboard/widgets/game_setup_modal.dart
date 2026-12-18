@@ -322,25 +322,15 @@ class _GameSetupModalState extends State<GameSetupModal> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                activeColor: AppColors.gold,
+                activeTrackColor: AppColors.gold,
                 title: const Text(
                   'Auto-Flip Board',
                   style: TextStyle(color: AppColors.ivory),
                 ),
-                subtitle:
-                    const TextStyle(
-                          color: AppColors.ivoryMuted,
-                          fontSize: 12,
-                        ) ==
-                        null
-                    ? null
-                    : const Text(
-                        'Rotate board automatically after every turn',
-                        style: TextStyle(
-                          color: AppColors.ivoryMuted,
-                          fontSize: 12,
-                        ),
-                      ),
+                subtitle: const Text(
+                  'Rotate board automatically after every turn',
+                  style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
+                ),
                 value: _autoFlipBoard,
                 onChanged: (val) => setState(() => _autoFlipBoard = val),
               ),
@@ -353,7 +343,7 @@ class _GameSetupModalState extends State<GameSetupModal> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                activeColor: AppColors.gold,
+                activeTrackColor: AppColors.gold,
                 title: const Text(
                   'Rated Match',
                   style: TextStyle(color: AppColors.ivory),

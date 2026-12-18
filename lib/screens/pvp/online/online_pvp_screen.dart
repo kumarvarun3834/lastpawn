@@ -10,7 +10,6 @@ import '../../../../core/engine/models/piece.dart';
 import '../../../../core/services/pvp_socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../local/widgets/chess_board_widget.dart';
-import '../local/widgets/move_history_strip.dart';
 import '../local/widgets/pawn_promotion_dialog.dart';
 import '../local/widgets/player_header_widget.dart';
 
@@ -536,9 +535,11 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            PlayerHeaderWidget(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWideScreen = constraints.maxWidth >= 800;
+
+            final opponentHeader = PlayerHeaderWidget(
               color: isFlipped ? PieceColor.white : PieceColor.black,
               timeSeconds: isFlipped ? whiteTimeSeconds : blackTimeSeconds,
               isActive: isFlipped
@@ -547,26 +548,20 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
               capturedPieces: isFlipped
                   ? board.capturedWhitePieces
                   : board.capturedBlackPieces,
-            ),
-            Expanded(
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: 1.0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: ChessBoardWidget(
-                      board: board,
-                      selectedSquare: selectedSquare,
-                      legalMovesForSelected: legalMovesForSelected,
-                      isFlipped: isFlipped,
-                      inCheck: board.isInCheck(board.currentTurn),
-                      onSquareTapped: _onSquareTapped,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Container(
+            );
+
+            final playerHeader = PlayerHeaderWidget(
+              color: isFlipped ? PieceColor.black : PieceColor.white,
+              timeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
+              isActive: isFlipped
+                  ? (board.currentTurn == PieceColor.black)
+                  : (board.currentTurn == PieceColor.white),
+              capturedPieces: isFlipped
+                  ? board.capturedBlackPieces
+                  : board.capturedWhitePieces,
+            );
+
+            final turnBanner = Container(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
               color: isMyTurn
                   ? AppColors.gold.withAlpha(30)
@@ -584,24 +579,80 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: isMyTurn ? AppColors.gold : AppColors.ivoryMuted,
-                      letterSpacing: 1.2,
                     ),
                   ),
                 ],
               ),
-            ),
-            PlayerHeaderWidget(
-              color: isFlipped ? PieceColor.black : PieceColor.white,
-              timeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
-              isActive: isFlipped
-                  ? (board.currentTurn == PieceColor.black)
-                  : (board.currentTurn == PieceColor.white),
-              capturedPieces: isFlipped
-                  ? board.capturedBlackPieces
-                  : board.capturedWhitePieces,
-            ),
-            MoveHistoryStrip(moveHistory: board.moveHistory),
-          ],
+            );
+
+            final boardWidget = ChessBoardWidget(
+              board: board,
+              selectedSquare: selectedSquare,
+              legalMovesForSelected: legalMovesForSelected,
+              isFlipped: isFlipped,
+              inCheck: board.isInCheck(board.currentTurn),
+              onSquareTapped: _onSquareTapped,
+            );
+
+            if (isWideScreen) {
+              return Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 540),
+                          child: boardWidget,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(
+                    thickness: 1,
+                    width: 1,
+                    color: AppColors.surfaceCard,
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          opponentHeader,
+                          const SizedBox(height: 12),
+                          turnBanner,
+                          const SizedBox(height: 12),
+                          playerHeader,
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return Column(
+              children: [
+                opponentHeader,
+                Expanded(
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1.0,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: boardWidget,
+                      ),
+                    ),
+                  ),
+                ),
+                turnBanner,
+                playerHeader,
+              ],
+            );
+          },
         ),
       ),
     );

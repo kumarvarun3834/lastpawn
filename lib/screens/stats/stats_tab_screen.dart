@@ -45,96 +45,208 @@ class StatsTabScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Overview Metrics Card
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceCard,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: AppColors.gold.withAlpha(80),
-                          ),
-                        ),
-                        child: Column(
+                      if (isWide) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'CAREER METRICS',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.gold,
-                                    fontSize: 13,
+                            // Left Column: Career Metrics Card
+                            Expanded(
+                              flex: 2,
+                              child: Container(
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceCard,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: AppColors.gold.withAlpha(80),
                                   ),
                                 ),
-                                Text(
-                                  'Elo: 1540',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.ivory,
-                                    fontSize: 14,
-                                  ),
+                                child: Column(
+                                  children: [
+                                    const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'CAREER METRICS',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.gold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Elo: 1540',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.ivory,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Wrap(
+                                      spacing: 20,
+                                      runSpacing: 20,
+                                      alignment: WrapAlignment.spaceAround,
+                                      children: [
+                                        _buildStatMetric(
+                                          'TOTAL MATCHES',
+                                          '128',
+                                        ),
+                                        _buildStatMetric('WIN RATE', '57.8%'),
+                                        _buildStatMetric('WINS', '74'),
+                                        _buildStatMetric('LOSSES', '46'),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                            const SizedBox(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                _buildStatMetric('TOTAL MATCHES', '128'),
-                                _buildStatMetric('WIN RATE', '57.8%'),
-                                _buildStatMetric('WINS', '74'),
-                                _buildStatMetric('LOSSES', '46'),
-                              ],
+                            const SizedBox(width: 24),
+                            // Right Column: Recent Matches List
+                            Expanded(
+                              flex: 3,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'RECENT MATCHES',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.gold,
+                                      letterSpacing: 1.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  _buildMatchCard(
+                                    context,
+                                    opponent: 'KnightRider',
+                                    result: 'VICTORY',
+                                    resultColor: AppColors.success,
+                                    pgnSnippet: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5',
+                                    timeControl: '10+0 Online',
+                                    date: 'Today, 14:20',
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _buildMatchCard(
+                                    context,
+                                    opponent: 'Stockfish (Hard)',
+                                    result: 'DEFEAT',
+                                    resultColor: Colors.redAccent,
+                                    pgnSnippet: '1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6',
+                                    timeControl: 'VS Bot',
+                                    date: 'Yesterday, 18:45',
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _buildMatchCard(
+                                    context,
+                                    opponent: 'Pass & Play (Local)',
+                                    result: 'DRAW',
+                                    resultColor: AppColors.warning,
+                                    pgnSnippet: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6',
+                                    timeControl: '10+0 Local',
+                                    date: 'Feb 21, 2025',
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ),
-
-                      const SizedBox(height: 28),
-
-                      const Text(
-                        'RECENT MATCHES',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.gold,
-                          letterSpacing: 1.5,
+                      ] else ...[
+                        // Mobile Vertical Column
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceCard,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: AppColors.gold.withAlpha(80),
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              const Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'CAREER METRICS',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.gold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Elo: 1540',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.ivory,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  _buildStatMetric('TOTAL MATCHES', '128'),
+                                  _buildStatMetric('WIN RATE', '57.8%'),
+                                  _buildStatMetric('WINS', '74'),
+                                  _buildStatMetric('LOSSES', '46'),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Match History Cards List
-                      _buildMatchCard(
-                        context,
-                        opponent: 'KnightRider',
-                        result: 'VICTORY',
-                        resultColor: AppColors.success,
-                        pgnSnippet: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5',
-                        timeControl: '10+0 Online',
-                        date: 'Today, 14:20',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildMatchCard(
-                        context,
-                        opponent: 'Stockfish (Hard)',
-                        result: 'DEFEAT',
-                        resultColor: Colors.redAccent,
-                        pgnSnippet: '1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6',
-                        timeControl: 'VS Bot',
-                        date: 'Yesterday, 18:45',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildMatchCard(
-                        context,
-                        opponent: 'Pass & Play (Local)',
-                        result: 'DRAW',
-                        resultColor: AppColors.warning,
-                        pgnSnippet: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6',
-                        timeControl: '10+0 Local',
-                        date: 'Feb 21, 2025',
-                      ),
+                        const SizedBox(height: 28),
+                        const Text(
+                          'RECENT MATCHES',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.gold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildMatchCard(
+                          context,
+                          opponent: 'KnightRider',
+                          result: 'VICTORY',
+                          resultColor: AppColors.success,
+                          pgnSnippet:
+                              '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5',
+                          timeControl: '10+0 Online',
+                          date: 'Today, 14:20',
+                        ),
+                        const SizedBox(height: 12),
+                        _buildMatchCard(
+                          context,
+                          opponent: 'Stockfish (Hard)',
+                          result: 'DEFEAT',
+                          resultColor: Colors.redAccent,
+                          pgnSnippet: '1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6',
+                          timeControl: 'VS Bot',
+                          date: 'Yesterday, 18:45',
+                        ),
+                        const SizedBox(height: 12),
+                        _buildMatchCard(
+                          context,
+                          opponent: 'Pass & Play (Local)',
+                          result: 'DRAW',
+                          resultColor: AppColors.warning,
+                          pgnSnippet:
+                              '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6',
+                          timeControl: '10+0 Local',
+                          date: 'Feb 21, 2025',
+                        ),
+                      ],
                     ],
                   ),
                 ),

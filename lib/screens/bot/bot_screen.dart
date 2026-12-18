@@ -289,70 +289,126 @@ class _BotScreenState extends State<BotScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            PlayerHeaderWidget(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWideScreen = constraints.maxWidth >= 800;
+
+            final botHeader = PlayerHeaderWidget(
               color: botColor,
               timeSeconds: botTimeSeconds,
               isActive: board.currentTurn == botColor,
               capturedPieces: botColor == PieceColor.white
                   ? board.capturedWhitePieces
                   : board.capturedBlackPieces,
-            ),
-            Expanded(
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: 1.0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Stack(
-                      children: [
-                        ChessBoardWidget(
-                          board: board,
-                          selectedSquare: selectedSquare,
-                          legalMovesForSelected: legalMovesForSelected,
-                          isFlipped: isFlipped,
-                          inCheck: board.isInCheck(board.currentTurn),
-                          onSquareTapped: _onSquareTapped,
-                        ),
-                        if (isThinking)
-                          Container(
-                            color: Colors.black45,
-                            child: const Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircularProgressIndicator(
-                                    color: AppColors.gold,
-                                  ),
-                                  SizedBox(height: 12),
-                                  Text(
-                                    'Stockfish is calculating...',
-                                    style: TextStyle(
-                                      color: AppColors.gold,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            PlayerHeaderWidget(
+            );
+
+            final playerHeader = PlayerHeaderWidget(
               color: playerColor,
               timeSeconds: playerTimeSeconds,
               isActive: board.currentTurn == playerColor,
               capturedPieces: playerColor == PieceColor.white
                   ? board.capturedWhitePieces
                   : board.capturedBlackPieces,
-            ),
-            MoveHistoryStrip(moveHistory: board.moveHistory),
-          ],
+            );
+
+            final boardWidget = Stack(
+              children: [
+                ChessBoardWidget(
+                  board: board,
+                  selectedSquare: selectedSquare,
+                  legalMovesForSelected: legalMovesForSelected,
+                  isFlipped: isFlipped,
+                  inCheck: board.isInCheck(board.currentTurn),
+                  onSquareTapped: _onSquareTapped,
+                ),
+                if (isThinking)
+                  Container(
+                    color: Colors.black45,
+                    child: const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(color: AppColors.gold),
+                          SizedBox(height: 12),
+                          Text(
+                            'Stockfish is calculating...',
+                            style: TextStyle(
+                              color: AppColors.gold,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+
+            if (isWideScreen) {
+              return Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 540),
+                          child: boardWidget,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(
+                    thickness: 1,
+                    width: 1,
+                    color: AppColors.surfaceCard,
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          botHeader,
+                          const SizedBox(height: 16),
+                          playerHeader,
+                          const SizedBox(height: 16),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: MoveHistoryStrip(
+                                moveHistory: board.moveHistory,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return Column(
+              children: [
+                botHeader,
+                Expanded(
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1.0,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: boardWidget,
+                      ),
+                    ),
+                  ),
+                ),
+                playerHeader,
+                MoveHistoryStrip(moveHistory: board.moveHistory),
+              ],
+            );
+          },
         ),
       ),
     );

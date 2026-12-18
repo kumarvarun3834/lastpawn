@@ -165,45 +165,88 @@ class LearnTabScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
 
-                      // Opening Explorer Card
-                      _buildTrainCard(
-                        context,
-                        title: 'Opening Explorer',
-                        subtitle: 'Study popular openings, variations & win statistics',
-                        icon: Icons.menu_book,
-                        badge: 'DATABASE',
-                        badgeColor: Colors.blueAccent,
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Opening Explorer module coming soon!',
+                      if (isWide) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _buildTrainCard(
+                                context,
+                                title: 'Opening Explorer',
+                                subtitle: 'Study popular openings, variations & statistics',
+                                icon: Icons.menu_book,
+                                badge: 'DATABASE',
+                                badgeColor: Colors.blueAccent,
+                                onTap: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Opening Explorer coming soon!',
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                          );
-                        },
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // Chess Academy Card
-                      _buildTrainCard(
-                        context,
-                        title: 'Chess Academy',
-                        subtitle: 'Interactive tutorials: Fundamentals, Pins, Forks & Endgames',
-                        icon: Icons.school,
-                        badge: 'LESSONS',
-                        badgeColor: AppColors.success,
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Chess Academy lessons coming soon!',
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: _buildTrainCard(
+                                context,
+                                title: 'Chess Academy',
+                                subtitle: 'Interactive tutorials: Pins, Forks & Endgames',
+                                icon: Icons.school,
+                                badge: 'LESSONS',
+                                badgeColor: AppColors.success,
+                                onTap: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Chess Academy lessons coming soon!',
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                          );
-                        },
-                      ),
+                          ],
+                        ),
+                      ] else ...[
+                        _buildTrainCard(
+                          context,
+                          title: 'Opening Explorer',
+                          subtitle:
+                              'Study popular openings, variations & statistics',
+                          icon: Icons.menu_book,
+                          badge: 'DATABASE',
+                          badgeColor: Colors.blueAccent,
+                          onTap: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Opening Explorer coming soon!'),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTrainCard(
+                          context,
+                          title: 'Chess Academy',
+                          subtitle:
+                              'Interactive tutorials: Pins, Forks & Endgames',
+                          icon: Icons.school,
+                          badge: 'LESSONS',
+                          badgeColor: AppColors.success,
+                          onTap: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Chess Academy lessons coming soon!',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),

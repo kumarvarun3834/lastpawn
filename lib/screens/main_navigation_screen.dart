@@ -5,7 +5,6 @@ import '../core/widgets/app_logo.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'learn/learn_tab_screen.dart';
 import 'profile/profile_tab_screen.dart';
-import 'settings/settings_screen.dart';
 import 'stats/stats_tab_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -42,83 +41,171 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Widget _buildSideMenu(BuildContext context) {
     return Drawer(
       backgroundColor: AppColors.surfaceDark,
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          DrawerHeader(
-            decoration: const BoxDecoration(
-              color: AppColors.backgroundDark,
-              border: Border(
-                bottom: BorderSide(color: AppColors.surfaceCard, width: 1.5),
+      child: SafeArea(
+        child: Column(
+          children: [
+            // Premium Brand Header
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [AppColors.backgroundDark, AppColors.surfaceDark],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border(
+                  bottom: BorderSide(color: AppColors.surfaceCard, width: 1.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const AppLogo(size: 44, showBorder: true),
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'LAST PAWN',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.gold,
+                          letterSpacing: 2.0,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: AppColors.success,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Connected',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.ivoryMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: const [
-                    AppLogo(size: 36),
-                    SizedBox(width: 12),
-                    Text(
-                      'LAST PAWN',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+
+            const SizedBox(height: 12),
+
+            // Mini Player Card
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.gold.withAlpha(40)),
+                ),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 18,
+                      backgroundColor: AppColors.backgroundDark,
+                      child: Icon(
+                        Icons.person,
                         color: AppColors.gold,
-                        letterSpacing: 2.0,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Player',
+                            style: TextStyle(
+                              color: AppColors.ivory,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            '1200 Elo • 50% Win',
+                            style: TextStyle(
+                              color: AppColors.ivoryMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
-          ),
-          _buildMenuItem(
-            index: 0,
-            icon: Icons.sports_esports_outlined,
-            activeIcon: Icons.sports_esports,
-            title: 'Play',
-          ),
-          _buildMenuItem(
-            index: 1,
-            icon: Icons.school_outlined,
-            activeIcon: Icons.school,
-            title: 'Learn',
-          ),
-          _buildMenuItem(
-            index: 2,
-            icon: Icons.bar_chart_outlined,
-            activeIcon: Icons.bar_chart,
-            title: 'Stats',
-          ),
-          _buildMenuItem(
-            index: 3,
-            icon: Icons.person_outline,
-            activeIcon: Icons.person,
-            title: 'Profile',
-          ),
-          const Divider(color: AppColors.surfaceCard, height: 32),
-          ListTile(
-            leading: const Icon(
-              Icons.settings,
-              color: AppColors.gold,
-              size: 20,
+
+            const SizedBox(height: 16),
+
+            // Navigation Items List
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  _buildMenuItem(
+                    index: 0,
+                    icon: Icons.sports_esports_outlined,
+                    activeIcon: Icons.sports_esports,
+                    title: 'Play',
+                    subtitle: 'Game Modes & PvP',
+                  ),
+                  const SizedBox(height: 6),
+                  _buildMenuItem(
+                    index: 1,
+                    icon: Icons.school_outlined,
+                    activeIcon: Icons.school,
+                    title: 'Learn',
+                    subtitle: 'Puzzles & Training',
+                  ),
+                  const SizedBox(height: 6),
+                  _buildMenuItem(
+                    index: 2,
+                    icon: Icons.bar_chart_outlined,
+                    activeIcon: Icons.bar_chart,
+                    title: 'Stats',
+                    subtitle: 'Match History & Performance',
+                  ),
+                  const SizedBox(height: 6),
+                  _buildMenuItem(
+                    index: 3,
+                    icon: Icons.person_outline,
+                    activeIcon: Icons.person,
+                    title: 'Profile',
+                    subtitle: 'Account Settings & Rating',
+                  ),
+                ],
+              ),
             ),
-            title: const Text(
-              'Settings & Inspector',
-              style: TextStyle(color: AppColors.ivory, fontSize: 14),
+
+            const Divider(color: AppColors.surfaceCard, height: 1),
+
+            // Bottom Footer
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'v1.0.0 • LastPawn Engine',
+                style: TextStyle(color: AppColors.ivoryMuted, fontSize: 10),
+              ),
             ),
-            onTap: () {
-              debugPrint('[DEV CLICK] Side Menu: Settings clicked');
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SettingsScreen()),
-              );
-            },
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -128,29 +215,80 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     required IconData icon,
     required IconData activeIcon,
     required String title,
+    required String subtitle,
   }) {
     final bool isSelected = _currentIndex == index;
-    return ListTile(
-      leading: Icon(
-        isSelected ? activeIcon : icon,
-        color: isSelected ? AppColors.gold : AppColors.ivoryMuted,
-        size: 22,
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          color: isSelected ? AppColors.gold : AppColors.ivory,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          fontSize: 14,
-        ),
-      ),
-      selected: isSelected,
-      selectedTileColor: AppColors.surfaceCard,
+
+    return InkWell(
       onTap: () {
         debugPrint('[DEV CLICK] Side Menu item clicked: $title ($index)');
         setState(() => _currentIndex = index);
         Navigator.pop(context);
       },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.gold.withAlpha(30) : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: isSelected
+              ? Border.all(color: AppColors.gold.withAlpha(100), width: 1)
+              : null,
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? AppColors.gold.withAlpha(40)
+                    : AppColors.surfaceCard,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                isSelected ? activeIcon : icon,
+                color: isSelected ? AppColors.gold : AppColors.ivoryMuted,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: isSelected ? AppColors.gold : AppColors.ivory,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppColors.ivoryMuted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isSelected)
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: AppColors.gold,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
