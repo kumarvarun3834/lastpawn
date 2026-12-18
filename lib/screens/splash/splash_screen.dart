@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
+import '../auth/auth_screen.dart';
 import '../main_navigation_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -71,13 +72,19 @@ class _SplashScreenState extends State<SplashScreen>
     _controller.forward();
     FirebaseHelper().ensureAuthenticated();
 
-    // Navigate to MainNavigationScreen after 2.6 seconds
+    // Navigate to AuthScreen for 1st time start / guest, or MainNavigationScreen if signed in
     Timer(const Duration(milliseconds: 2600), () {
       if (!mounted) return;
+
+      final bool isFullUser = !FirebaseHelper().isAnonymous;
+      final Widget initialScreen = isFullUser
+          ? const MainNavigationScreen()
+          : const AuthScreen();
+
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
-              const MainNavigationScreen(),
+              initialScreen,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
           },

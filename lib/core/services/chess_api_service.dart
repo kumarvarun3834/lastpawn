@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -11,17 +12,25 @@ class ChessApiService {
 
   /// Checks server health status
   Future<bool> checkHealth() async {
+    final url = '${ApiConfig.httpBaseUrl}${ApiConfig.healthEndpoint}';
+    debugPrint('[API REQUEST] GET $url');
     try {
       final response = await _client
-          .get(Uri.parse('${ApiConfig.httpBaseUrl}${ApiConfig.healthEndpoint}'))
+          .get(Uri.parse(url))
           .timeout(const Duration(seconds: 5));
 
+      debugPrint(
+        '[API RESPONSE] GET $url -> HTTP ${response.statusCode}: ${response.body}',
+      );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['status'] == 'UP';
+        return data['status'] == 'UP' ||
+            data['status'] == 'ok' ||
+            data['status'] == 'ONLINE';
       }
       return false;
     } catch (e) {
+      debugPrint('[API ERROR] GET $url -> $e');
       return false;
     }
   }
@@ -32,18 +41,26 @@ class ChessApiService {
     String difficulty = 'medium',
     int timeLimitMs = 500,
   }) async {
+    final url = '${ApiConfig.httpBaseUrl}${ApiConfig.botMoveEndpoint}';
+    final payload = {
+      'fen': fen,
+      'difficulty': difficulty,
+      'timeLimitMs': timeLimitMs,
+    };
+    debugPrint('[API REQUEST] POST $url -> ${jsonEncode(payload)}');
+
     try {
       final response = await _client
           .post(
-            Uri.parse('${ApiConfig.httpBaseUrl}${ApiConfig.botMoveEndpoint}'),
+            Uri.parse(url),
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'fen': fen,
-              'difficulty': difficulty,
-              'timeLimitMs': timeLimitMs,
-            }),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 8));
+
+      debugPrint(
+        '[API RESPONSE] POST $url -> HTTP ${response.statusCode}: ${response.body}',
+      );
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
@@ -54,6 +71,7 @@ class ChessApiService {
         };
       }
     } catch (e) {
+      debugPrint('[API ERROR] POST $url -> $e');
       return {'error': 'NETWORK_ERROR', 'message': e.toString()};
     }
   }
@@ -64,19 +82,26 @@ class ChessApiService {
     String? userId,
     int depth = 12,
   }) async {
-    try {
-      final bodyMap = <String, dynamic>{'pgn': pgn, 'depth': depth};
-      if (userId != null) {
-        bodyMap['userId'] = userId;
-      }
+    final url = '${ApiConfig.httpBaseUrl}${ApiConfig.analyzeEndpoint}';
+    final bodyMap = <String, dynamic>{'pgn': pgn, 'depth': depth};
+    if (userId != null) {
+      bodyMap['userId'] = userId;
+    }
 
+    debugPrint('[API REQUEST] POST $url -> ${jsonEncode(bodyMap)}');
+
+    try {
       final response = await _client
           .post(
-            Uri.parse('${ApiConfig.httpBaseUrl}${ApiConfig.analyzeEndpoint}'),
+            Uri.parse(url),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(bodyMap),
           )
           .timeout(const Duration(seconds: 30));
+
+      debugPrint(
+        '[API RESPONSE] POST $url -> HTTP ${response.statusCode}: ${response.body}',
+      );
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
@@ -92,6 +117,7 @@ class ChessApiService {
         };
       }
     } catch (e) {
+      debugPrint('[API ERROR] POST $url -> $e');
       return {'error': 'NETWORK_ERROR', 'message': e.toString()};
     }
   }

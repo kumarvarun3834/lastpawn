@@ -4,37 +4,32 @@ service cloud.firestore {
 
     // 1. User Profiles Collection (`users/{userId}`)
     match /users/{userId} {
-      // Allow authenticated users (including Anonymous guests) to read profiles
       allow read: if request.auth != null;
-
-      // Allow user to create their own profile document
       allow create: if request.auth != null && request.auth.uid == userId;
-
-      // Allow user to update ONLY user-managed fields
       allow update: if request.auth != null
                     && request.auth.uid == userId
                     && request.resource.data.diff(resource.data).affectedKeys()
                        .hasOnly(['name', 'username', 'bio', 'avatarUrl', 'updatedAt']);
-
       allow delete: if false;
 
-      // User Match History Reference Sub-Collection
       match /matches/{matchId} {
         allow read: if request.auth != null && request.auth.uid == userId;
-        allow write: if false; // Reference records written by server Admin SDK
+        allow write: if false;
       }
     }
 
     // 2. Isolated Stats Collection (`stats/{userId}`)
     match /stats/{userId} {
-      allow read: if request.auth != null; // Auth reading for leaderboards & profiles
-      allow write: if false; // 100% READ-ONLY for clients (Server Admin SDK only)
+      allow read: if request.auth != null;
+      // Allow initial creation ONCE for new users, but block all updates (updates done by backend Admin SDK)
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update, delete: if false;
     }
 
     // 3. Global Matches Collection (`matches/{matchId}`)
     match /matches/{matchId} {
       allow read: if request.auth != null;
-      allow write: if false; // Server backend managed
+      allow write: if false;
 
       match /moves/{moveNumber} {
         allow read: if request.auth != null;

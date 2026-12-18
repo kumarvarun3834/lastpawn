@@ -81,7 +81,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       selected: isSelected,
       selectedColor: AppColors.gold,
       backgroundColor: AppColors.backgroundDark,
+      visualDensity: VisualDensity.compact,
       labelStyle: TextStyle(
+        fontSize: 11,
         color: isSelected ? AppColors.backgroundDark : AppColors.ivory,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
       ),
@@ -165,10 +167,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     color: AppColors.surfaceCard,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppColors.gold, width: 1.5),
+                      side: const BorderSide(color: AppColors.gold, width: 1.2),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(16.0),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16.0,
+                        vertical: 12.0,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -177,43 +182,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               Icon(
                                 Icons.flash_on,
                                 color: AppColors.gold,
-                                size: 24,
+                                size: 20,
                               ),
-                              SizedBox(width: 10),
+                              SizedBox(width: 8),
                               Text(
                                 'QUICK PLAY',
                                 style: TextStyle(
                                   color: AppColors.gold,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 16,
+                                  fontSize: 14,
                                   letterSpacing: 1.2,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
-                          const Divider(color: AppColors.backgroundDark),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
+                          const Divider(
+                            color: AppColors.backgroundDark,
+                            height: 12,
+                          ),
+                          const SizedBox(height: 4),
                           const Text(
                             'TIMER TEMPLATE',
                             style: TextStyle(
                               color: AppColors.gold,
-                              fontSize: 11,
+                              fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 1.0,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [1, 3, 5, 10].map((mins) {
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: [1, 3, 5, 10, 15, 30].map((mins) {
                               final isSelected = _quickPlayMinutes == mins;
                               return ChoiceChip(
                                 label: Text('$mins min'),
                                 selected: isSelected,
                                 selectedColor: AppColors.gold,
                                 backgroundColor: AppColors.backgroundDark,
+                                visualDensity: VisualDensity.compact,
                                 labelStyle: TextStyle(
+                                  fontSize: 11,
                                   color: isSelected
                                       ? AppColors.backgroundDark
                                       : AppColors.ivory,
@@ -229,33 +241,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               );
                             }).toList(),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 10),
                           const Text(
                             'SIDE COLOUR',
                             style: TextStyle(
                               color: AppColors.gold,
-                              fontSize: 11,
+                              fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 1.0,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
                             children: [
                               _inlineSideChoiceChip('White', 'white'),
                               _inlineSideChoiceChip('Random', 'random'),
                               _inlineSideChoiceChip('Black', 'black'),
                             ],
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 14),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.gold,
                               foregroundColor: AppColors.backgroundDark,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             onPressed: _startQuickMatch,
@@ -263,6 +277,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               'START QUICK MATCH',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
+                                fontSize: 13,
                                 letterSpacing: 1.1,
                               ),
                             ),

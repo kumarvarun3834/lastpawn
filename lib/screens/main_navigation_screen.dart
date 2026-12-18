@@ -5,9 +5,11 @@ import '../core/config/app_defaults.dart';
 import '../core/services/firebase_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/app_logo.dart';
+import 'auth/auth_screen.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'learn/learn_tab_screen.dart';
 import 'profile/profile_tab_screen.dart';
+import 'settings/settings_screen.dart';
 import 'stats/stats_tab_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -176,6 +178,95 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     activeIcon: Icons.person,
                     title: 'Profile',
                     subtitle: 'Account Settings & Elo',
+                  ),
+                  const SizedBox(height: 6),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: const Icon(
+                      Icons.settings,
+                      color: AppColors.gold,
+                      size: 20,
+                    ),
+                    title: const Text(
+                      'Settings',
+                      style: TextStyle(
+                        color: AppColors.ivory,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Preferences & Account',
+                      style: TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 10,
+                      ),
+                    ),
+                    onTap: () {
+                      debugPrint('[DEV CLICK] Sidebar: Settings clicked');
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const SettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: Icon(
+                      FirebaseHelper().isAnonymous ? Icons.login : Icons.logout,
+                      color: FirebaseHelper().isAnonymous
+                          ? AppColors.gold
+                          : Colors.redAccent,
+                      size: 20,
+                    ),
+                    title: Text(
+                      FirebaseHelper().isAnonymous
+                          ? 'Sign In / Register'
+                          : 'Sign Out Account',
+                      style: TextStyle(
+                        color: FirebaseHelper().isAnonymous
+                            ? AppColors.gold
+                            : Colors.redAccent,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    subtitle: Text(
+                      FirebaseHelper().isAnonymous
+                          ? 'Pass & Play only'
+                          : 'Online & Engine active',
+                      style: const TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 10,
+                      ),
+                    ),
+                    onTap: () async {
+                      if (FirebaseHelper().isAnonymous) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const AuthScreen(),
+                          ),
+                        );
+                      } else {
+                        final navigator = Navigator.of(context);
+                        await FirebaseHelper().signOut();
+                        if (!mounted) return;
+                        navigator.pushAndRemoveUntil(
+                          MaterialPageRoute(
+                            builder: (context) => const AuthScreen(),
+                          ),
+                          (route) => false,
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
@@ -385,6 +476,96 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     activeIcon: Icons.person,
                     title: 'Profile',
                     subtitle: 'Account Settings & Rating',
+                  ),
+                  const SizedBox(height: 6),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: const Icon(
+                      Icons.settings,
+                      color: AppColors.gold,
+                      size: 20,
+                    ),
+                    title: const Text(
+                      'Settings',
+                      style: TextStyle(
+                        color: AppColors.ivory,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Preferences & Account',
+                      style: TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                    onTap: () {
+                      debugPrint('[DEV CLICK] Side Menu: Settings clicked');
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const SettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: Icon(
+                      FirebaseHelper().isAnonymous ? Icons.login : Icons.logout,
+                      color: FirebaseHelper().isAnonymous
+                          ? AppColors.gold
+                          : Colors.redAccent,
+                      size: 20,
+                    ),
+                    title: Text(
+                      FirebaseHelper().isAnonymous
+                          ? 'Sign In / Register'
+                          : 'Sign Out Account',
+                      style: TextStyle(
+                        color: FirebaseHelper().isAnonymous
+                            ? AppColors.gold
+                            : Colors.redAccent,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      FirebaseHelper().isAnonymous
+                          ? 'Pass & Play only'
+                          : 'Online & Engine active',
+                      style: const TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                    onTap: () async {
+                      final navigator = Navigator.of(context);
+                      navigator.pop();
+                      if (FirebaseHelper().isAnonymous) {
+                        navigator.push(
+                          MaterialPageRoute(
+                            builder: (context) => const AuthScreen(),
+                          ),
+                        );
+                      } else {
+                        await FirebaseHelper().signOut();
+                        if (!mounted) return;
+                        navigator.pushAndRemoveUntil(
+                          MaterialPageRoute(
+                            builder: (context) => const AuthScreen(),
+                          ),
+                          (route) => false,
+                        );
+                      }
+                    },
                   ),
                 ],
               ),

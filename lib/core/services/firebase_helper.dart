@@ -72,9 +72,22 @@ class FirebaseHelper {
     await _auth.signOut();
   }
 
-  /// Sign in with Google Account
+  /// Sign in with Google Account (supports Web via Popup & Native via GoogleSignIn)
   Future<String?> signInWithGoogle() async {
     try {
+      if (kIsWeb) {
+        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
+        final userCredential = await _auth.signInWithPopup(googleProvider);
+        final user = userCredential.user;
+        if (user != null) {
+          await _initializeProfileAndStatsIfNew(user.uid);
+          if (user.displayName != null && user.displayName!.isNotEmpty) {
+            await updateUserProfile(uid: user.uid, name: user.displayName);
+          }
+        }
+        return null; // Success
+      }
+
       final GoogleSignIn googleSignIn = GoogleSignIn();
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
 
@@ -120,6 +133,15 @@ class FirebaseHelper {
       }
       debugPrint('[FirebaseHelper] Anonymous Auth Success: ${user?.uid}');
       return user;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'admin-restricted-operation') {
+        debugPrint(
+          '[FirebaseHelper] Anonymous Auth is disabled in Firebase Console. Enable it under Authentication -> Sign-in method -> Anonymous.',
+        );
+      } else {
+        debugPrint('[FirebaseHelper] Auth Exception: ${e.code} - ${e.message}');
+      }
+      return null;
     } catch (e) {
       debugPrint('[FirebaseHelper] Auth Error: $e');
       return null;
