@@ -3,19 +3,33 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 
 class LearnTabScreen extends StatelessWidget {
-  const LearnTabScreen({super.key});
+  final VoidCallback? onOpenDrawer;
+
+  const LearnTabScreen({super.key, this.onOpenDrawer});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('LEARN & TRAIN'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search, color: AppColors.gold),
-            onPressed: () {},
+        toolbarHeight: 44,
+        leading: IconButton(
+          iconSize: 20,
+          icon: const Icon(Icons.menu, color: AppColors.gold),
+          onPressed: () {
+            debugPrint('[DEV CLICK] Hamburger menu clicked in Learn');
+            onOpenDrawer?.call();
+          },
+        ),
+        title: const Text(
+          'LEARN & TRAIN',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.gold,
+            letterSpacing: 1.2,
           ),
-        ],
+        ),
+        backgroundColor: AppColors.surfaceDark,
       ),
       body: SafeArea(
         child: LayoutBuilder(

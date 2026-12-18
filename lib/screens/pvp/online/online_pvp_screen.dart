@@ -11,10 +11,20 @@ import '../../../../core/services/pvp_socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../local/widgets/chess_board_widget.dart';
 import '../local/widgets/move_history_strip.dart';
+import '../local/widgets/pawn_promotion_dialog.dart';
 import '../local/widgets/player_header_widget.dart';
 
 class OnlinePvPScreen extends StatefulWidget {
-  const OnlinePvPScreen({super.key});
+  final int initialTimeSeconds;
+  final PieceColor? preferredColor;
+  final bool isRated;
+
+  const OnlinePvPScreen({
+    super.key,
+    this.initialTimeSeconds = 600,
+    this.preferredColor,
+    this.isRated = true,
+  });
 
   @override
   State<OnlinePvPScreen> createState() => _OnlinePvPScreenState();
@@ -24,7 +34,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   final PvPSocketService _socketService = PvPSocketService();
   final TextEditingController _joinCodeController = TextEditingController();
   final TextEditingController _nameController = TextEditingController(
-    text: 'Grandmaster',
+    text: 'Player',
   );
 
   late ChessBoard board;
@@ -39,8 +49,8 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   bool isWaitingForOpponent = false;
 
   // Timers
-  int whiteTimeSeconds = 600;
-  int blackTimeSeconds = 600;
+  late int whiteTimeSeconds;
+  late int blackTimeSeconds;
   Timer? gameTimer;
   bool isGameActive = false;
 
@@ -50,6 +60,8 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   void initState() {
     super.initState();
     board = ChessBoard();
+    whiteTimeSeconds = widget.initialTimeSeconds;
+    blackTimeSeconds = widget.initialTimeSeconds;
     _socketService.connect();
     _listenToEvents();
   }
@@ -162,34 +174,41 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
     super.dispose();
   }
 
-  void _onSquareTapped(BoardSquare square) {
+  void _onSquareTapped(BoardSquare square) async {
     if (!isGameActive || board.currentTurn != myColor) return;
 
     final pieceAtSquare = board.getPiece(square);
 
     if (selectedSquare != null) {
-      final dummyMove = ChessMove(
-        from: const BoardSquare(0, 0),
-        to: const BoardSquare(0, 0),
-        piece: const Piece(type: PieceType.pawn, color: PieceColor.white),
-        san: '',
-      );
+      final matchingMoves = legalMovesForSelected
+          .where((m) => m.to == square)
+          .toList();
 
-      final matchingMove = legalMovesForSelected.firstWhere(
-        (m) => m.to == square,
-        orElse: () => dummyMove,
-      );
+      if (matchingMoves.isNotEmpty) {
+        ChessMove move = matchingMoves.first;
 
-      if (matchingMove != dummyMove) {
-        final san = matchingMove.san;
-        board.makeMove(matchingMove);
+        if (matchingMoves.length > 1 || move.promotion != null) {
+          final selectedType = await PawnPromotionDialog.show(
+            context,
+            myColor ?? PieceColor.white,
+          );
+          if (selectedType == null) return;
+
+          move = matchingMoves.firstWhere(
+            (m) => m.promotion == selectedType,
+            orElse: () => matchingMoves.first,
+          );
+        }
+
+        final san = move.san;
+        board.makeMove(move);
 
         // Send move to backend WebSocket
         if (roomId != null) {
           _socketService.sendMove(
             roomId: roomId!,
             san: san,
-            uci: matchingMove.toUci(),
+            uci: move.toUci(),
             fen: board.toFen(),
           );
         }
@@ -249,7 +268,20 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   Widget build(BuildContext context) {
     if (isInLobby) {
       return Scaffold(
-        appBar: AppBar(title: const Text('ONLINE PVP LOBBY')),
+        appBar: AppBar(
+          toolbarHeight: 44,
+          title: const Text(
+            'ONLINE PVP LOBBY',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: AppColors.gold,
+              letterSpacing: 1.2,
+            ),
+          ),
+          backgroundColor: AppColors.surfaceDark,
+          iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
+        ),
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24.0),
@@ -482,9 +514,21 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('ONLINE PVP ($roomId)'),
+        toolbarHeight: 44,
+        title: Text(
+          'ONLINE PVP ($roomId)',
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.gold,
+            letterSpacing: 1.2,
+          ),
+        ),
+        backgroundColor: AppColors.surfaceDark,
+        iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
         actions: [
           IconButton(
+            iconSize: 20,
             icon: const Icon(Icons.flag, color: Colors.redAccent),
             tooltip: 'Resign Match',
             onPressed: () => _showGameOverDialog('Resigned match'),

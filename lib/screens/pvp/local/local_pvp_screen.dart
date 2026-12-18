@@ -10,10 +10,18 @@ import '../../../../core/engine/models/piece.dart';
 import '../../../../core/theme/app_colors.dart';
 import 'widgets/chess_board_widget.dart';
 import 'widgets/move_history_strip.dart';
+import 'widgets/pawn_promotion_dialog.dart';
 import 'widgets/player_header_widget.dart';
 
 class LocalPvPScreen extends StatefulWidget {
-  const LocalPvPScreen({super.key});
+  final int initialTimeSeconds;
+  final bool autoFlipBoard;
+
+  const LocalPvPScreen({
+    super.key,
+    this.initialTimeSeconds = 600,
+    this.autoFlipBoard = false,
+  });
 
   @override
   State<LocalPvPScreen> createState() => _LocalPvPScreenState();
@@ -23,12 +31,11 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
   late ChessBoard board;
   BoardSquare? selectedSquare;
   List<ChessMove> legalMovesForSelected = [];
-  bool autoFlipBoard = false;
+  late bool autoFlipBoard;
   bool isFlipped = false;
 
-  // Timers (10 minutes default)
-  int whiteTimeSeconds = 600;
-  int blackTimeSeconds = 600;
+  late int whiteTimeSeconds;
+  late int blackTimeSeconds;
   Timer? gameTimer;
   bool isGameActive = false;
   GameStatus gameStatus = GameStatus.active;
@@ -37,6 +44,9 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
   void initState() {
     super.initState();
     board = ChessBoard();
+    autoFlipBoard = widget.autoFlipBoard;
+    whiteTimeSeconds = widget.initialTimeSeconds;
+    blackTimeSeconds = widget.initialTimeSeconds;
     _startTimer();
   }
 
@@ -78,8 +88,8 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
       board.reset();
       selectedSquare = null;
       legalMovesForSelected = [];
-      whiteTimeSeconds = 600;
-      blackTimeSeconds = 600;
+      whiteTimeSeconds = widget.initialTimeSeconds;
+      blackTimeSeconds = widget.initialTimeSeconds;
       isFlipped = false;
       gameStatus = GameStatus.active;
       isGameActive = true;
@@ -87,25 +97,35 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
     _startTimer();
   }
 
-  void _onSquareTapped(BoardSquare square) {
+  void _onSquareTapped(BoardSquare square) async {
     if (gameStatus != GameStatus.active) return;
 
     final pieceAtSquare = board.getPiece(square);
 
     if (selectedSquare != null) {
-      final matchingMove = legalMovesForSelected.firstWhere(
-        (m) => m.to == square,
-        orElse: () => ChessMove(
-          from: const BoardSquare(-1, -1),
-          to: const BoardSquare(-1, -1),
-          piece: const Piece(type: PieceType.pawn, color: PieceColor.white),
-          san: '',
-        ),
-      );
+      final matchingMoves = legalMovesForSelected
+          .where((m) => m.to == square)
+          .toList();
 
-      if (matchingMove.from.isValid) {
+      if (matchingMoves.isNotEmpty) {
+        ChessMove move = matchingMoves.first;
+
+        if (matchingMoves.length > 1 || move.promotion != null) {
+          final PieceColor currentColor = board.currentTurn;
+          final selectedType = await PawnPromotionDialog.show(
+            context,
+            currentColor,
+          );
+          if (selectedType == null) return;
+
+          move = matchingMoves.firstWhere(
+            (m) => m.promotion == selectedType,
+            orElse: () => matchingMoves.first,
+          );
+        }
+
         setState(() {
-          board.makeMove(matchingMove);
+          board.makeMove(move);
           selectedSquare = null;
           legalMovesForSelected = [];
 
@@ -212,7 +232,18 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('LOCAL PASS & PLAY'),
+        toolbarHeight: 44,
+        title: const Text(
+          'LOCAL PASS & PLAY',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.gold,
+            letterSpacing: 1.2,
+          ),
+        ),
+        backgroundColor: AppColors.surfaceDark,
+        iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
         actions: [
           IconButton(
             icon: Icon(

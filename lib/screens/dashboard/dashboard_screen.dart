@@ -1,100 +1,69 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../bot/bot_screen.dart';
-import '../pvp/local/local_pvp_screen.dart';
-import '../pvp/online/online_pvp_screen.dart';
+import '../../core/widgets/app_logo.dart';
 import 'widgets/game_mode_card.dart';
+import 'widgets/game_setup_modal.dart';
+import 'widgets/quick_access_section.dart';
+import 'widgets/recent_matches_section.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  final VoidCallback? onOpenDrawer;
+
+  const DashboardScreen({super.key, this.onOpenDrawer});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('LAST PAWN'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings, color: AppColors.gold),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Settings modal coming soon!')),
-              );
-            },
-          ),
-        ],
+        toolbarHeight: 44,
+        leading: IconButton(
+          iconSize: 20,
+          icon: const Icon(Icons.menu, color: AppColors.gold),
+          onPressed: () {
+            debugPrint('[DEV CLICK] Hamburger menu clicked in Dashboard');
+            onOpenDrawer?.call();
+          },
+        ),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: const [
+            AppLogo(size: 24, showBorder: false),
+            SizedBox(width: 8),
+            Text(
+              'LAST PAWN',
+              style: TextStyle(
+                color: AppColors.gold,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: AppColors.surfaceDark,
       ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isWideScreen = constraints.maxWidth >= 800;
-            final contentWidth = isWideScreen ? 1000.0 : constraints.maxWidth;
+            final double width = constraints.maxWidth;
+
+            bool isSmall = width < 600;
+            bool isExtraLarge = width >= 1200;
+
+            final contentWidth = isExtraLarge ? 1200.0 : width;
 
             return Center(
               child: SizedBox(
                 width: contentWidth,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20.0),
+                  padding: EdgeInsets.all(isSmall ? 16.0 : 24.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Hero Brand Header
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 28,
-                          horizontal: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [
-                              AppColors.surfaceDark,
-                              AppColors.surfaceCard,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.gold, width: 1.5),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black45,
-                              blurRadius: 10,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Column(
-                          children: [
-                            Icon(
-                              Icons.shield_outlined,
-                              size: 64,
-                              color: AppColors.gold,
-                            ),
-                            SizedBox(height: 12),
-                            Text(
-                              'LAST PAWN',
-                              style: TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.gold,
-                                letterSpacing: 2.0,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Grandmaster Real-time Chess Platform',
-                              style: TextStyle(
-                                fontSize: 15,
-                                color: AppColors.ivoryMuted,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      // Header & Identity (Removed per user feedback)
 
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 16),
 
                       const Text(
                         'GAME MODES',
@@ -108,123 +77,26 @@ class DashboardScreen extends StatelessWidget {
 
                       const SizedBox(height: 16),
 
-                      // Game Mode Cards Grid / List
-                      if (isWideScreen)
+                      // Game Modes
+                      _buildGameModes(context, width),
+
+                      const SizedBox(height: 32),
+
+                      // Additional Sections
+                      if (!isSmall) ...[
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: GameModeCard(
-                                title: 'Pass & Play (Local PvP)',
-                                subtitle: 'Play 1v1 on the same device screen',
-                                icon: Icons.people_outline,
-                                badgeText: 'PLAYABLE NOW',
-                                badgeColor: AppColors.success,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const LocalPvPScreen(),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: GameModeCard(
-                                title: 'Online Multiplayer',
-                                subtitle: 'Play 1v1 globally via room code or matchmaking',
-                                icon: Icons.public,
-                                badgeText: 'LIVE BACKEND',
-                                badgeColor: AppColors.gold,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const OnlinePvPScreen(),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: GameModeCard(
-                                title: 'Play vs Bot Engine',
-                                subtitle: 'Challenge Stockfish Neural AI (Easy to GM)',
-                                icon: Icons.smart_toy_outlined,
-                                badgeText: 'STOCKFISH UCI',
-                                badgeColor: AppColors.gold,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => const BotScreen(),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        )
-                      else
-                        Column(
-                          children: [
-                            GameModeCard(
-                              title: 'Pass & Play (Local PvP)',
-                              subtitle: 'Play 1v1 on the same device screen',
-                              icon: Icons.people_outline,
-                              badgeText: 'PLAYABLE NOW',
-                              badgeColor: AppColors.success,
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const LocalPvPScreen(),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            GameModeCard(
-                              title: 'Online Multiplayer',
-                              subtitle: 'Play 1v1 globally via room code or matchmaking',
-                              icon: Icons.public,
-                              badgeText: 'LIVE BACKEND',
-                              badgeColor: AppColors.gold,
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const OnlinePvPScreen(),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            GameModeCard(
-                              title: 'Play vs Bot Engine',
-                              subtitle:
-                                  'Challenge Stockfish Neural AI (Easy to GM)',
-                              icon: Icons.smart_toy_outlined,
-                              badgeText: 'STOCKFISH UCI',
-                              badgeColor: AppColors.gold,
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => const BotScreen(),
-                                  ),
-                                );
-                              },
-                            ),
+                            const Expanded(child: QuickAccessSection()),
+                            const SizedBox(width: 24),
+                            const Expanded(child: RecentMatchesSection()),
                           ],
                         ),
+                      ] else ...[
+                        const QuickAccessSection(),
+                        const SizedBox(height: 24),
+                        const RecentMatchesSection(),
+                      ],
                     ],
                   ),
                 ),
@@ -234,5 +106,65 @@ class DashboardScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _buildGameModes(BuildContext context, double width) {
+    bool isWide = width >= 900;
+
+    var onlineMultiplayer = GameModeCard(
+      title: 'Play Online',
+      subtitle: 'Matchmaking & custom rooms',
+      icon: Icons.public,
+      layout: isWide ? GameModeCardLayout.standard : GameModeCardLayout.primary,
+      onTap: () {
+        GameSetupModal.show(context, GameModeType.online);
+      },
+    );
+
+    var playVsBot = GameModeCard(
+      title: 'Play Computer',
+      subtitle: 'Stockfish engine',
+      icon: Icons.smart_toy_outlined,
+      layout: isWide ? GameModeCardLayout.standard : GameModeCardLayout.square,
+      onTap: () {
+        GameSetupModal.show(context, GameModeType.bot);
+      },
+    );
+
+    var passAndPlay = GameModeCard(
+      title: 'Pass & Play',
+      subtitle: 'Local 1v1 match',
+      icon: Icons.people_outline,
+      layout: isWide ? GameModeCardLayout.standard : GameModeCardLayout.square,
+      onTap: () {
+        GameSetupModal.show(context, GameModeType.local);
+      },
+    );
+
+    if (isWide) {
+      return Row(
+        children: [
+          Expanded(child: onlineMultiplayer),
+          const SizedBox(width: 16),
+          Expanded(child: playVsBot),
+          const SizedBox(width: 16),
+          Expanded(child: passAndPlay),
+        ],
+      );
+    } else {
+      return Column(
+        children: [
+          onlineMultiplayer,
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(child: playVsBot),
+              const SizedBox(width: 16),
+              Expanded(child: passAndPlay),
+            ],
+          ),
+        ],
+      );
+    }
   }
 }

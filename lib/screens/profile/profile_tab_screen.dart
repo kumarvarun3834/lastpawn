@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 
 class ProfileTabScreen extends StatefulWidget {
-  const ProfileTabScreen({super.key});
+  final VoidCallback? onOpenDrawer;
+
+  const ProfileTabScreen({super.key, this.onOpenDrawer});
 
   @override
   State<ProfileTabScreen> createState() => _ProfileTabScreenState();
@@ -18,13 +20,25 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PLAYER PROFILE & SETTINGS'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit, color: AppColors.gold),
-            onPressed: () {},
+        toolbarHeight: 44,
+        leading: IconButton(
+          iconSize: 20,
+          icon: const Icon(Icons.menu, color: AppColors.gold),
+          onPressed: () {
+            debugPrint('[DEV CLICK] Hamburger menu clicked in Profile');
+            widget.onOpenDrawer?.call();
+          },
+        ),
+        title: const Text(
+          'PLAYER PROFILE',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.gold,
+            letterSpacing: 1.2,
           ),
-        ],
+        ),
+        backgroundColor: AppColors.surfaceDark,
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -72,7 +86,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'GrandmasterX',
+                                    'Player',
                                     style: TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.bold,

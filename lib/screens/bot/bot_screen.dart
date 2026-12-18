@@ -11,10 +11,20 @@ import '../../core/services/chess_api_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../pvp/local/widgets/chess_board_widget.dart';
 import '../pvp/local/widgets/move_history_strip.dart';
+import '../pvp/local/widgets/pawn_promotion_dialog.dart';
 import '../pvp/local/widgets/player_header_widget.dart';
 
 class BotScreen extends StatefulWidget {
-  const BotScreen({super.key});
+  final int initialTimeSeconds;
+  final String difficulty;
+  final PieceColor playerColor;
+
+  const BotScreen({
+    super.key,
+    this.initialTimeSeconds = 600,
+    this.difficulty = 'medium',
+    this.playerColor = PieceColor.white,
+  });
 
   @override
   State<BotScreen> createState() => _BotScreenState();
@@ -26,19 +36,30 @@ class _BotScreenState extends State<BotScreen> {
   BoardSquare? selectedSquare;
   List<ChessMove> legalMovesForSelected = [];
 
-  String difficulty = 'medium';
+  late String difficulty;
+  late PieceColor playerColor;
   bool isThinking = false;
   bool isGameActive = true;
 
-  int playerTimeSeconds = 600;
-  int botTimeSeconds = 600;
+  late int playerTimeSeconds;
+  late int botTimeSeconds;
   Timer? gameTimer;
 
   @override
   void initState() {
     super.initState();
     board = ChessBoard();
+    difficulty = widget.difficulty;
+    playerColor = widget.playerColor;
+    playerTimeSeconds = widget.initialTimeSeconds;
+    botTimeSeconds = widget.initialTimeSeconds;
     _startTimer();
+
+    if (playerColor == PieceColor.black) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _triggerBotMove();
+      });
+    }
   }
 
   void _startTimer() {
@@ -46,7 +67,7 @@ class _BotScreenState extends State<BotScreen> {
     gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!isGameActive) return;
       setState(() {
-        if (board.currentTurn == PieceColor.white) {
+        if (board.currentTurn == playerColor) {
           if (playerTimeSeconds > 0) playerTimeSeconds--;
         } else {
           if (botTimeSeconds > 0) botTimeSeconds--;
@@ -61,28 +82,35 @@ class _BotScreenState extends State<BotScreen> {
     super.dispose();
   }
 
-  void _onSquareTapped(BoardSquare square) {
-    if (!isGameActive || isThinking || board.currentTurn != PieceColor.white) {
+  void _onSquareTapped(BoardSquare square) async {
+    if (!isGameActive || isThinking || board.currentTurn != playerColor) {
       return;
     }
 
     final pieceAtSquare = board.getPiece(square);
 
     if (selectedSquare != null) {
-      final dummyMove = ChessMove(
-        from: const BoardSquare(0, 0),
-        to: const BoardSquare(0, 0),
-        piece: const Piece(type: PieceType.pawn, color: PieceColor.white),
-        san: '',
-      );
+      final matchingMoves = legalMovesForSelected
+          .where((m) => m.to == square)
+          .toList();
 
-      final matchingMove = legalMovesForSelected.firstWhere(
-        (m) => m.to == square,
-        orElse: () => dummyMove,
-      );
+      if (matchingMoves.isNotEmpty) {
+        ChessMove move = matchingMoves.first;
 
-      if (matchingMove != dummyMove) {
-        board.makeMove(matchingMove);
+        if (matchingMoves.length > 1 || move.promotion != null) {
+          final selectedType = await PawnPromotionDialog.show(
+            context,
+            playerColor,
+          );
+          if (selectedType == null) return;
+
+          move = matchingMoves.firstWhere(
+            (m) => m.promotion == selectedType,
+            orElse: () => matchingMoves.first,
+          );
+        }
+
+        board.makeMove(move);
         setState(() {
           selectedSquare = null;
           legalMovesForSelected = [];
@@ -105,7 +133,7 @@ class _BotScreenState extends State<BotScreen> {
       }
     }
 
-    if (pieceAtSquare != null && pieceAtSquare.color == PieceColor.white) {
+    if (pieceAtSquare != null && pieceAtSquare.color == playerColor) {
       setState(() {
         selectedSquare = square;
         legalMovesForSelected = board.getLegalMoves(square);
@@ -179,9 +207,12 @@ class _BotScreenState extends State<BotScreen> {
                 selectedSquare = null;
                 legalMovesForSelected = [];
                 isGameActive = true;
-                playerTimeSeconds = 600;
-                botTimeSeconds = 600;
+                playerTimeSeconds = widget.initialTimeSeconds;
+                botTimeSeconds = widget.initialTimeSeconds;
               });
+              if (playerColor == PieceColor.black) {
+                _triggerBotMove();
+              }
             },
             child: const Text(
               'Play Again',
@@ -195,9 +226,25 @@ class _BotScreenState extends State<BotScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final PieceColor botColor = playerColor == PieceColor.white
+        ? PieceColor.black
+        : PieceColor.white;
+    final bool isFlipped = playerColor == PieceColor.black;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VS STOCKFISH BOT'),
+        toolbarHeight: 44,
+        title: const Text(
+          'VS STOCKFISH BOT',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.gold,
+            letterSpacing: 1.2,
+          ),
+        ),
+        backgroundColor: AppColors.surfaceDark,
+        iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
         actions: [
           DropdownButton<String>(
             value: difficulty,
@@ -245,10 +292,12 @@ class _BotScreenState extends State<BotScreen> {
         child: Column(
           children: [
             PlayerHeaderWidget(
-              color: PieceColor.black,
+              color: botColor,
               timeSeconds: botTimeSeconds,
-              isActive: board.currentTurn == PieceColor.black,
-              capturedPieces: board.capturedBlackPieces,
+              isActive: board.currentTurn == botColor,
+              capturedPieces: botColor == PieceColor.white
+                  ? board.capturedWhitePieces
+                  : board.capturedBlackPieces,
             ),
             Expanded(
               child: Center(
@@ -262,7 +311,7 @@ class _BotScreenState extends State<BotScreen> {
                           board: board,
                           selectedSquare: selectedSquare,
                           legalMovesForSelected: legalMovesForSelected,
-                          isFlipped: false,
+                          isFlipped: isFlipped,
                           inCheck: board.isInCheck(board.currentTurn),
                           onSquareTapped: _onSquareTapped,
                         ),
@@ -295,10 +344,12 @@ class _BotScreenState extends State<BotScreen> {
               ),
             ),
             PlayerHeaderWidget(
-              color: PieceColor.white,
+              color: playerColor,
               timeSeconds: playerTimeSeconds,
-              isActive: board.currentTurn == PieceColor.white,
-              capturedPieces: board.capturedWhitePieces,
+              isActive: board.currentTurn == playerColor,
+              capturedPieces: playerColor == PieceColor.white
+                  ? board.capturedWhitePieces
+                  : board.capturedBlackPieces,
             ),
             MoveHistoryStrip(moveHistory: board.moveHistory),
           ],

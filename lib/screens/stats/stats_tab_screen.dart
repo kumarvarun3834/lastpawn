@@ -3,19 +3,33 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 
 class StatsTabScreen extends StatelessWidget {
-  const StatsTabScreen({super.key});
+  final VoidCallback? onOpenDrawer;
+
+  const StatsTabScreen({super.key, this.onOpenDrawer});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('STATS & MATCH HISTORY'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.tune, color: AppColors.gold),
-            onPressed: () {},
+        toolbarHeight: 44,
+        leading: IconButton(
+          iconSize: 20,
+          icon: const Icon(Icons.menu, color: AppColors.gold),
+          onPressed: () {
+            debugPrint('[DEV CLICK] Hamburger menu clicked in Stats');
+            onOpenDrawer?.call();
+          },
+        ),
+        title: const Text(
+          'STATS & MATCH HISTORY',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: AppColors.gold,
+            letterSpacing: 1.2,
           ),
-        ],
+        ),
+        backgroundColor: AppColors.surfaceDark,
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -104,7 +118,7 @@ class StatsTabScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                       _buildMatchCard(
                         context,
-                        opponent: 'Stockfish Neural AI (Hard)',
+                        opponent: 'Stockfish (Hard)',
                         result: 'DEFEAT',
                         resultColor: Colors.redAccent,
                         pgnSnippet: '1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6',
