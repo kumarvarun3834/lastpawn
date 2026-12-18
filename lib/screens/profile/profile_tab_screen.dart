@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_defaults.dart';
 import '../../core/theme/app_colors.dart';
 
 class ProfileTabScreen extends StatefulWidget {
@@ -245,7 +246,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Player',
+                  AppDefaults.playerName,
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -254,7 +255,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                 ),
                 const SizedBox(height: 2),
                 const Text(
-                  'ID: #PAWN-9921',
+                  'ID: ${AppDefaults.playerId}',
                   style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
@@ -271,7 +272,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         border: Border.all(color: AppColors.gold),
                       ),
                       child: const Text(
-                        'ELO 1540',
+                        'ELO ${AppDefaults.playerElo}',
                         style: TextStyle(
                           color: AppColors.gold,
                           fontWeight: FontWeight.bold,
@@ -291,7 +292,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         border: Border.all(color: Colors.purpleAccent),
                       ),
                       child: const Text(
-                        'GOLD II RANK',
+                        AppDefaults.playerRank,
                         style: TextStyle(
                           color: Colors.purpleAccent,
                           fontWeight: FontWeight.bold,

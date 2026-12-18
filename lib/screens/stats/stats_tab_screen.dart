@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_defaults.dart';
 import '../../core/theme/app_colors.dart';
 
 class StatsTabScreen extends StatelessWidget {
@@ -68,7 +69,7 @@ class StatsTabScreen extends StatelessWidget {
                                           MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(
-                                          'CAREER METRICS',
+                                          AppDefaults.careerMetricsTitle,
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: AppColors.gold,
@@ -76,7 +77,7 @@ class StatsTabScreen extends StatelessWidget {
                                           ),
                                         ),
                                         Text(
-                                          'Elo: 1540',
+                                          'Elo: ${AppDefaults.playerElo}',
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             color: AppColors.ivory,
@@ -93,11 +94,20 @@ class StatsTabScreen extends StatelessWidget {
                                       children: [
                                         _buildStatMetric(
                                           'TOTAL MATCHES',
-                                          '128',
+                                          '${AppDefaults.totalMatches}',
                                         ),
-                                        _buildStatMetric('WIN RATE', '57.8%'),
-                                        _buildStatMetric('WINS', '74'),
-                                        _buildStatMetric('LOSSES', '46'),
+                                        _buildStatMetric(
+                                          'WIN RATE',
+                                          AppDefaults.winRate,
+                                        ),
+                                        _buildStatMetric(
+                                          'WINS',
+                                          '${AppDefaults.totalWins}',
+                                        ),
+                                        _buildStatMetric(
+                                          'LOSSES',
+                                          '${AppDefaults.totalLosses}',
+                                        ),
                                       ],
                                     ),
                                   ],
@@ -173,7 +183,7 @@ class StatsTabScreen extends StatelessWidget {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'CAREER METRICS',
+                                    AppDefaults.careerMetricsTitle,
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: AppColors.gold,
@@ -181,7 +191,7 @@ class StatsTabScreen extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'Elo: 1540',
+                                    'Elo: ${AppDefaults.playerElo}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: AppColors.ivory,
@@ -195,10 +205,22 @@ class StatsTabScreen extends StatelessWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceAround,
                                 children: [
-                                  _buildStatMetric('TOTAL MATCHES', '128'),
-                                  _buildStatMetric('WIN RATE', '57.8%'),
-                                  _buildStatMetric('WINS', '74'),
-                                  _buildStatMetric('LOSSES', '46'),
+                                  _buildStatMetric(
+                                    'TOTAL MATCHES',
+                                    '${AppDefaults.totalMatches}',
+                                  ),
+                                  _buildStatMetric(
+                                    'WIN RATE',
+                                    AppDefaults.winRate,
+                                  ),
+                                  _buildStatMetric(
+                                    'WINS',
+                                    '${AppDefaults.totalWins}',
+                                  ),
+                                  _buildStatMetric(
+                                    'LOSSES',
+                                    '${AppDefaults.totalLosses}',
+                                  ),
                                 ],
                               ),
                             ],

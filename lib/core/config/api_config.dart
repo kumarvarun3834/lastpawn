@@ -1,18 +1,39 @@
+/// Centralized Backend API and WebSocket Event Configuration.
 class ApiConfig {
-  /// Base URL for the Hosted Hugging Face Space Python Flask backend
+  /// Base URL for Python Flask backend (Hugging Face Space)
   static const String baseUrl = 'https://tempo127-lastpawn.hf.space';
 
-  /// Fallback local development URL (Android Emulator uses 10.0.2.2, Web/Desktop uses localhost)
+  /// Fallback local development URL
   static const String localBaseUrl = 'http://10.0.2.2:7860';
 
   /// Active HTTP base endpoint
   static String get httpBaseUrl => baseUrl;
 
-  /// Active WebSocket endpoint for Socket.IO
+  /// Active WebSocket base endpoint for Socket.IO
   static String get wsBaseUrl => baseUrl;
 
-  /// Endpoint paths
+  /// REST API Endpoint Paths
   static const String botMoveEndpoint = '/api/v1/bot/move';
   static const String analyzeEndpoint = '/api/v1/analyze';
   static const String healthEndpoint = '/health';
+  static const String profileEndpoint = '/api/v1/user/profile';
+  static const String statsEndpoint = '/api/v1/user/stats';
+  static const String matchesEndpoint = '/api/v1/user/matches';
+  static const String leaderboardEndpoint = '/api/v1/leaderboard';
+
+  /// Socket.IO Event Names (Client -> Server)
+  static const String eventCreateRoom = 'create_room';
+  static const String eventJoinRoom = 'join_room';
+  static const String eventMakeMove = 'make_move';
+  static const String eventResign = 'resign';
+
+  /// Socket.IO Event Names (Server -> Client)
+  static const String eventRoomCreated = 'room_created';
+  static const String eventRoomJoined = 'room_joined';
+  static const String eventMatchStarted = 'match_started';
+  static const String eventMoveRelayed = 'move_relayed';
+  static const String eventInvalidMove = 'invalid_move';
+  static const String eventMatchEnded = 'match_ended';
+  static const String eventOpponentDisconnected = 'opponent_disconnected';
+  static const String eventError = 'error';
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config/app_defaults.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/app_logo.dart';
 import 'dashboard/dashboard_screen.dart';
@@ -130,7 +131,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Player',
+                            AppDefaults.playerName,
                             style: TextStyle(
                               color: AppColors.ivory,
                               fontWeight: FontWeight.bold,
@@ -138,7 +139,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                             ),
                           ),
                           Text(
-                            '1200 Elo • 50% Win',
+                            AppDefaults.miniCardStats,
                             style: TextStyle(
                               color: AppColors.ivoryMuted,
                               fontSize: 11,
