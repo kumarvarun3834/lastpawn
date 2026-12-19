@@ -35,6 +35,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<ChessMove> _legalMoves = [];
   int _viewingMoveIndex = -1; // -1 means live current turn
   bool _hideGameOverOverlay = false;
+  bool _showBotRoster = false;
 
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
@@ -373,7 +374,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(height: 16),
 
                   // Game Modes: List View (Computer, Online, Local Play)
-                  _buildGameModes(context),
+                  _buildGameModes(context, isWideScreen),
 
                   const SizedBox(height: 32),
 
@@ -603,8 +604,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 1,
                     color: AppColors.surfaceCard,
                   ),
-                  // Right Side: Dashboard Home Screen
-                  Expanded(flex: 1, child: dashboardContent),
+                  // Right Side: Embedded Bot Roster or Dashboard Home Screen
+                  Expanded(
+                    flex: 1,
+                    child: _showBotRoster
+                        ? BotRosterScreen(
+                            isEmbedded: true,
+                            onClose: () {
+                              setState(() => _showBotRoster = false);
+                            },
+                          )
+                        : dashboardContent,
+                  ),
                 ],
               );
             }
@@ -616,7 +627,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildGameModes(BuildContext context) {
+  Widget _buildGameModes(BuildContext context, bool isWideScreen) {
     var playVsBot = GameModeCard(
       title: 'Play Computer',
       subtitle: '28 Character Bots (10-2800+ Elo)',
@@ -626,10 +637,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (FirebaseHelper().isAnonymous) {
           AuthPromptDialog.show(context, 'Stockfish AI Computer');
         } else {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const BotRosterScreen()),
-          );
+          if (isWideScreen) {
+            setState(() => _showBotRoster = true);
+          } else {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const BotRosterScreen()),
+            );
+          }
         }
       },
     );

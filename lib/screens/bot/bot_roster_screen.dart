@@ -5,16 +5,16 @@ import '../dashboard/widgets/game_setup_modal.dart';
 import 'widgets/bot_card_widget.dart';
 
 class BotRosterScreen extends StatefulWidget {
-  const BotRosterScreen({super.key});
+  final bool isEmbedded;
+  final VoidCallback? onClose;
+
+  const BotRosterScreen({super.key, this.isEmbedded = false, this.onClose});
 
   @override
   State<BotRosterScreen> createState() => _BotRosterScreenState();
 }
 
-class _BotRosterScreenState extends State<BotRosterScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
+class _BotRosterScreenState extends State<BotRosterScreen> {
   static const List<Map<String, dynamic>> _allBots = [
     // Ultra-Beginner
     {
@@ -23,8 +23,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 10,
       'league': 'ultra_beginner',
       'avatar': 'child_care',
-      'signature': 'Random Move Generator',
-      'weakness': 'Completely random play',
     },
     {
       'id': 'toddler',
@@ -32,8 +30,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 100,
       'league': 'ultra_beginner',
       'avatar': 'face_5',
-      'signature': 'One-Move Capture Vision',
-      'weakness': 'Scholar\'s Mate vulnerability',
     },
     {
       'id': 'snoozer',
@@ -41,8 +37,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 250,
       'league': 'ultra_beginner',
       'avatar': 'bedtime',
-      'signature': 'Sleepy Back-Rank Defense',
-      'weakness': 'Exposed back-rank checkmates',
     },
     {
       'id': 'sprout',
@@ -50,8 +44,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 400,
       'league': 'ultra_beginner',
       'avatar': 'eco',
-      'signature': 'Wild Pawn Storm',
-      'weakness': 'Weak square complexes',
     },
     {
       'id': 'gizmo',
@@ -59,8 +51,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 600,
       'league': 'ultra_beginner',
       'avatar': 'memory',
-      'signature': 'Minor Piece Skirmishes',
-      'weakness': 'Over-committing minor pieces',
     },
     {
       'id': 'mite',
@@ -68,8 +58,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 750,
       'league': 'ultra_beginner',
       'avatar': 'pest_control',
-      'signature': 'Greedy High-Value Hunts',
-      'weakness': 'Absolute pins',
     },
     // Beginner
     {
@@ -78,8 +66,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 800,
       'league': 'beginner',
       'avatar': 'child_friendly',
-      'signature': 'Simple Piece Development',
-      'weakness': 'Hanging pieces',
     },
     {
       'id': 'bouncer',
@@ -87,8 +73,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 900,
       'league': 'beginner',
       'avatar': 'sports_basketball',
-      'signature': 'Knight-Heavy Outposts',
-      'weakness': 'Poor opening development',
     },
     {
       'id': 'brick',
@@ -96,8 +80,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1000,
       'league': 'beginner',
       'avatar': 'foundation',
-      'signature': 'Early Piece Exchanges',
-      'weakness': 'Predictable plans',
     },
     {
       'id': 'wanderer',
@@ -105,8 +87,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1100,
       'league': 'beginner',
       'avatar': 'explore',
-      'signature': 'Long Diagonal Attacks',
-      'weakness': 'Ignores central control',
     },
     // Competitive
     {
@@ -115,8 +95,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1200,
       'league': 'competitive',
       'avatar': 'bolt',
-      'signature': 'Fast Open Attacking',
-      'weakness': 'Overextension',
     },
     {
       'id': 'guardian',
@@ -124,8 +102,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1300,
       'league': 'competitive',
       'avatar': 'shield',
-      'signature': 'Defensive Pawn Structures',
-      'weakness': 'Passive play',
     },
     {
       'id': 'hex',
@@ -133,8 +109,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1400,
       'league': 'competitive',
       'avatar': 'auto_awesome',
-      'signature': 'Forks & Discovered Attacks',
-      'weakness': 'Positional patience',
     },
     {
       'id': 'professor',
@@ -142,8 +116,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1500,
       'league': 'competitive',
       'avatar': 'menu_book',
-      'signature': 'Positional Coordination',
-      'weakness': 'Speculative attacks',
     },
     {
       'id': 'rogue',
@@ -151,8 +123,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1550,
       'league': 'competitive',
       'avatar': 'psychology',
-      'signature': 'Gambit Openings',
-      'weakness': 'Material sacrifices',
     },
     {
       'id': 'vixen',
@@ -160,8 +130,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1600,
       'league': 'competitive',
       'avatar': 'sports_kabaddi',
-      'signature': 'Tactical Traps & Counters',
-      'weakness': 'Predictable defensive transitions',
     },
     // Elite
     {
@@ -170,8 +138,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1700,
       'league': 'elite',
       'avatar': 'visibility_off',
-      'signature': 'Quiet Buildup into Attacks',
-      'weakness': 'Slow pressure build',
     },
     {
       'id': 'titan',
@@ -179,8 +145,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1800,
       'league': 'elite',
       'avatar': 'account_balance',
-      'signature': 'Central Domination',
-      'weakness': 'Less adventurous',
     },
     {
       'id': 'overdrive',
@@ -188,8 +152,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 1900,
       'league': 'elite',
       'avatar': 'speed',
-      'signature': 'King-Side Pressure',
-      'weakness': 'Dynamic risk-taking',
     },
     {
       'id': 'oracle',
@@ -197,8 +159,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2000,
       'league': 'elite',
       'avatar': 'lightbulb',
-      'signature': 'Endgame Mastery',
-      'weakness': 'Limited tactical surprise',
     },
     {
       'id': 'reaper',
@@ -206,8 +166,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2100,
       'league': 'elite',
       'avatar': 'gavel',
-      'signature': 'Punishing Inaccuracies',
-      'weakness': 'Prefers sharp positions',
     },
     {
       'id': 'monarch',
@@ -215,8 +173,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2200,
       'league': 'elite',
       'avatar': 'military_tech',
-      'signature': 'Balanced Conversion',
-      'weakness': 'Few unusual openings',
     },
     // Legendary
     {
@@ -225,8 +181,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2300,
       'league': 'legendary',
       'avatar': 'dangerous',
-      'signature': 'Exploiting Repeated Weaknesses',
-      'weakness': 'Deep positional locks',
     },
     {
       'id': 'frost',
@@ -234,8 +188,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2400,
       'league': 'legendary',
       'avatar': 'ac_unit',
-      'signature': 'Defensive Precision & Simplification',
-      'weakness': 'Extremely stubborn defense',
     },
     {
       'id': 'singularity',
@@ -243,8 +195,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2500,
       'league': 'legendary',
       'avatar': 'all_inclusive',
-      'signature': 'Unusual Tactical Resources',
-      'weakness': 'None',
     },
     {
       'id': 'overlord',
@@ -252,8 +202,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2600,
       'league': 'legendary',
       'avatar': 'workspace_premium',
-      'signature': 'Relentless Positional Pressure',
-      'weakness': 'None',
     },
     {
       'id': 'axiom',
@@ -261,8 +209,6 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2700,
       'league': 'legendary',
       'avatar': 'precision_manufacturing',
-      'signature': 'Engine Precision & Calculation',
-      'weakness': 'None',
     },
     {
       'id': 'the_last_pawn',
@@ -270,21 +216,19 @@ class _BotRosterScreenState extends State<BotRosterScreen>
       'elo': 2850,
       'league': 'legendary',
       'avatar': 'shield',
-      'signature': 'Ultimate Stockfish Challenge',
-      'weakness': 'None',
     },
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 5, vsync: this);
-  }
+  static const List<String> _recommendedIds = [
+    'pawnster',
+    'blitz',
+    'hex',
+    'reaper',
+    'the_last_pawn',
+  ];
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+  List<Map<String, dynamic>> _getRecommendedBots() {
+    return _allBots.where((b) => _recommendedIds.contains(b['id'])).toList();
   }
 
   List<Map<String, dynamic>> _getBotsByLeague(String league) {
@@ -295,8 +239,150 @@ class _BotRosterScreenState extends State<BotRosterScreen>
     GameSetupModal.show(context, GameModeType.bot, initialBotId: bot['id']);
   }
 
+  Color _getLeagueColor(String league) {
+    switch (league) {
+      case 'ultra_beginner':
+        return const Color(0xFF00E6A1);
+      case 'beginner':
+        return const Color(0xFF00B2FF);
+      case 'competitive':
+        return AppColors.gold;
+      case 'elite':
+        return const Color(0xFFBF55EC);
+      case 'legendary':
+        return const Color(0xFFFF4757);
+      default:
+        return AppColors.gold;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final recommendedBots = _getRecommendedBots();
+
+    final mainContent = SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.isEmbedded) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.gold,
+                    side: const BorderSide(color: AppColors.gold),
+                  ),
+                  icon: const Icon(Icons.arrow_back, size: 16),
+                  label: const Text(
+                    'Dashboard Home',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                  onPressed: () => widget.onClose?.call(),
+                ),
+                const Text(
+                  'SELECT BOT OPPONENT',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.gold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // 1. Recommended Bots Section
+          const Text(
+            'RECOMMENDED BOTS',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: AppColors.gold,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Recommended Grid / Row
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final double width = constraints.maxWidth;
+              final int crossAxisCount = width >= 800
+                  ? 3
+                  : (width >= 440 ? 2 : 1);
+
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  mainAxisExtent: 72.0,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: recommendedBots.length,
+                itemBuilder: (context, index) {
+                  final bot = recommendedBots[index];
+                  return BotCardWidget(
+                    botProfile: bot,
+                    onTap: () => _onBotSelected(bot),
+                  );
+                },
+              );
+            },
+          ),
+
+          const SizedBox(height: 24),
+
+          // 2. Dropdown System grouped by League Tier
+          const Text(
+            'ALL BOTS (BY TIER)',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: AppColors.gold,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          _buildLeagueDropdown(
+            'Ultra-Beginner League (10-750 Elo)',
+            'ultra_beginner',
+            true,
+          ),
+          const SizedBox(height: 8),
+          _buildLeagueDropdown(
+            'Beginner League (800-1100 Elo)',
+            'beginner',
+            false,
+          ),
+          const SizedBox(height: 8),
+          _buildLeagueDropdown(
+            'Competitive League (1200-1600 Elo)',
+            'competitive',
+            false,
+          ),
+          const SizedBox(height: 8),
+          _buildLeagueDropdown('Elite League (1700-2200 Elo)', 'elite', false),
+          const SizedBox(height: 8),
+          _buildLeagueDropdown(
+            'Legendary League (2300-2800+ Elo)',
+            'legendary',
+            false,
+          ),
+        ],
+      ),
+    );
+
+    if (widget.isEmbedded) {
+      return Container(color: AppColors.backgroundDark, child: mainContent);
+    }
+
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
       appBar: AppBar(
@@ -311,64 +397,73 @@ class _BotRosterScreenState extends State<BotRosterScreen>
           ),
         ),
         backgroundColor: AppColors.surfaceDark,
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          indicatorColor: AppColors.gold,
-          labelColor: AppColors.gold,
-          unselectedLabelColor: AppColors.ivoryMuted,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 12,
-          ),
-          tabs: const [
-            Tab(text: 'Ultra (10-750)'),
-            Tab(text: 'Beginner (800-1100)'),
-            Tab(text: 'Competitive (1200-1600)'),
-            Tab(text: 'Elite (1700-2200)'),
-            Tab(text: 'Legendary (2300+)'),
-          ],
-        ),
       ),
-      body: SafeArea(
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildLeagueGrid(_getBotsByLeague('ultra_beginner')),
-            _buildLeagueGrid(_getBotsByLeague('beginner')),
-            _buildLeagueGrid(_getBotsByLeague('competitive')),
-            _buildLeagueGrid(_getBotsByLeague('elite')),
-            _buildLeagueGrid(_getBotsByLeague('legendary')),
-          ],
-        ),
-      ),
+      body: SafeArea(child: mainContent),
     );
   }
 
-  Widget _buildLeagueGrid(List<Map<String, dynamic>> bots) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double width = constraints.maxWidth;
-        final int crossAxisCount = width >= 900 ? 3 : (width >= 600 ? 2 : 1);
+  Widget _buildLeagueDropdown(
+    String title,
+    String leagueKey,
+    bool initiallyExpanded,
+  ) {
+    final bots = _getBotsByLeague(leagueKey);
+    final leagueColor = _getLeagueColor(leagueKey);
 
-        return GridView.builder(
-          padding: const EdgeInsets.all(16),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            childAspectRatio: 1.25,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: leagueColor.withAlpha(80), width: 1.2),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: initiallyExpanded,
+          iconColor: leagueColor,
+          collapsedIconColor: AppColors.ivoryMuted,
+          title: Text(
+            title,
+            style: TextStyle(
+              color: leagueColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
           ),
-          itemCount: bots.length,
-          itemBuilder: (context, index) {
-            final bot = bots[index];
-            return BotCardWidget(
-              botProfile: bot,
-              onTap: () => _onBotSelected(bot),
-            );
-          },
-        );
-      },
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final double width = constraints.maxWidth;
+                  final int crossAxisCount = width >= 1100
+                      ? 4
+                      : (width >= 650 ? 3 : 2);
+
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: crossAxisCount,
+                      mainAxisExtent: 72.0,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                    ),
+                    itemCount: bots.length,
+                    itemBuilder: (context, index) {
+                      final bot = bots[index];
+                      return BotCardWidget(
+                        botProfile: bot,
+                        onTap: () => _onBotSelected(bot),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

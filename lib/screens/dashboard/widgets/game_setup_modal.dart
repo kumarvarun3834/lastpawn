@@ -44,9 +44,6 @@ class _GameSetupModalState extends State<GameSetupModal> {
   // Side Selection
   SideOption _selectedSide = SideOption.random;
 
-  // Bot Difficulty
-  String _botDifficulty = 'medium';
-
   // Local PvP Options
   bool _autoFlipBoard = false;
 
@@ -92,7 +89,6 @@ class _GameSetupModalState extends State<GameSetupModal> {
           MaterialPageRoute(
             builder: (context) => BotScreen(
               initialTimeSeconds: timeSeconds,
-              difficulty: _botDifficulty,
               botId: widget.initialBotId,
               playerColor: resolvedColor,
             ),
@@ -258,68 +254,6 @@ class _GameSetupModalState extends State<GameSetupModal> {
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 24),
-            ],
-
-            // 3. Difficulty Selector (Bot Mode Only)
-            if (widget.mode == GameModeType.bot) ...[
-              _buildSectionHeader('BOT DIFFICULTY'),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceCard,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.gold.withAlpha(50)),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _botDifficulty,
-                    dropdownColor: AppColors.surfaceCard,
-                    isExpanded: true,
-                    icon: const Icon(Icons.tune, color: AppColors.gold),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'easy',
-                        child: Text(
-                          'Easy (800 Elo)',
-                          style: TextStyle(color: AppColors.ivory),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'medium',
-                        child: Text(
-                          'Medium (1400 Elo)',
-                          style: TextStyle(color: AppColors.ivory),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'hard',
-                        child: Text(
-                          'Hard (2000 Elo)',
-                          style: TextStyle(color: AppColors.ivory),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'grandmaster',
-                        child: Text(
-                          'Master (2800 Elo)',
-                          style: TextStyle(
-                            color: AppColors.gold,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setState(() => _botDifficulty = val);
-                    },
-                  ),
-                ),
               ),
               const SizedBox(height: 24),
             ],
