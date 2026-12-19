@@ -53,7 +53,8 @@ class _GameSetupModalState extends State<GameSetupModal> {
   // Online Options
   bool _isRated = true;
 
-  final List<int> _timeOptions = [1, 3, 5, 10, 15, 30];
+  // Time Control Options (0 means Untimed / No Limit)
+  final List<int> _timeOptions = [1, 3, 5, 10, 15, 30, 0];
 
   String get _title {
     switch (widget.mode) {
@@ -413,8 +414,9 @@ class _GameSetupModalState extends State<GameSetupModal> {
 
   Widget _buildTimeChip(int mins) {
     final bool isSelected = !_isCustomTime && _selectedTimeMinutes == mins;
+    final String label = mins == 0 ? '∞ No Limit' : '$mins min';
     return ChoiceChip(
-      label: Text('$mins min'),
+      label: Text(label),
       selected: isSelected,
       selectedColor: AppColors.gold,
       backgroundColor: AppColors.surfaceCard,
@@ -424,7 +426,7 @@ class _GameSetupModalState extends State<GameSetupModal> {
       ),
       onSelected: (selected) {
         if (selected) {
-          debugPrint('[DEV CLICK] TimeChip selected: $mins min');
+          debugPrint('[DEV CLICK] TimeChip selected: $label');
           setState(() {
             _isCustomTime = false;
             _selectedTimeMinutes = mins;

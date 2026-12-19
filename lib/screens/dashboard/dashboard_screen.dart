@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/engine/chess_board.dart';
 import '../../core/engine/models/board_square.dart';
 import '../../core/engine/models/chess_move.dart';
+import '../../core/engine/models/game_status.dart';
 import '../../core/engine/models/piece.dart';
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
@@ -10,6 +11,8 @@ import '../../core/widgets/app_logo.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
 import '../bot/bot_roster_screen.dart';
 import '../pvp/local/widgets/chess_board_widget.dart';
+import '../pvp/local/widgets/move_history_ticker_widget.dart';
+import '../pvp/local/widgets/player_header_widget.dart';
 import '../pvp/online/online_pvp_screen.dart';
 import 'widgets/color_selection_animation_dialog.dart';
 import 'widgets/game_mode_card.dart';
@@ -30,6 +33,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late ChessBoard _previewBoard;
   BoardSquare? _selectedSquare;
   List<ChessMove> _legalMoves = [];
+  int _viewingMoveIndex = -1; // -1 means live current turn
+  bool _hideGameOverOverlay = false;
 
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
@@ -41,7 +46,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _previewBoard = ChessBoard();
   }
 
+  void _resetPreviewBoard() {
+    setState(() {
+      _previewBoard.reset();
+      _selectedSquare = null;
+      _legalMoves = [];
+      _viewingMoveIndex = -1;
+      _hideGameOverOverlay = false;
+    });
+  }
+
   void _onPreviewSquareTapped(BoardSquare square) {
+    if (_viewingMoveIndex != -1) {
+      setState(() => _viewingMoveIndex = -1);
+    }
+
     final piece = _previewBoard.getPiece(square);
     if (_selectedSquare != null) {
       final matchingMove = _legalMoves.firstWhere(
@@ -58,6 +77,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _previewBoard.makeMove(matchingMove);
           _selectedSquare = null;
           _legalMoves = [];
+          _viewingMoveIndex = -1;
+          _hideGameOverOverlay = false;
         });
         return;
       }
@@ -73,6 +94,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _legalMoves = [];
       });
     }
+  }
+
+  void _onStepBack() {
+    if (_previewBoard.moveHistory.isEmpty) return;
+    setState(() {
+      if (_viewingMoveIndex == -1) {
+        _viewingMoveIndex = _previewBoard.moveHistory.length - 2;
+      } else if (_viewingMoveIndex > 0) {
+        _viewingMoveIndex--;
+      }
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
+  }
+
+  void _onStepForward() {
+    if (_viewingMoveIndex == -1) return;
+    setState(() {
+      if (_viewingMoveIndex < _previewBoard.moveHistory.length - 1) {
+        _viewingMoveIndex++;
+      } else {
+        _viewingMoveIndex = -1;
+      }
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
+  }
+
+  void _onJumpToLive() {
+    setState(() {
+      _viewingMoveIndex = -1;
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
+  }
+
+  void _onSelectMoveIndex(int index) {
+    setState(() {
+      if (index >= _previewBoard.moveHistory.length - 1) {
+        _viewingMoveIndex = -1;
+      } else {
+        _viewingMoveIndex = index;
+      }
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
   }
 
   Widget _inlineSideChoiceChip(String label, String value) {
@@ -217,10 +284,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             spacing: 8,
                             runSpacing: 6,
                             alignment: WrapAlignment.center,
-                            children: [1, 3, 5, 10, 15, 30].map((mins) {
+                            children: [1, 3, 5, 10, 15, 30, 0].map((mins) {
                               final isSelected = _quickPlayMinutes == mins;
+                              final label = mins == 0
+                                  ? '∞ No Limit'
+                                  : '$mins min';
                               return ChoiceChip(
-                                label: Text('$mins min'),
+                                label: Text(label),
                                 selected: isSelected,
                                 selectedColor: AppColors.gold,
                                 backgroundColor: AppColors.backgroundDark,
@@ -327,27 +397,204 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
 
             if (isWideScreen) {
+              final previewStatus = _previewBoard.getGameStatus();
+              final isCheckmate = previewStatus == GameStatus.checkmate;
+              final isStalemate = previewStatus == GameStatus.stalemate;
+              final bool blackWon =
+                  isCheckmate && _previewBoard.currentTurn == PieceColor.white;
+              final bool whiteWon =
+                  isCheckmate && _previewBoard.currentTurn == PieceColor.black;
+              final String winnerName = blackWon
+                  ? 'BLACK'
+                  : (whiteWon ? 'WHITE' : '');
+
+              final activeBoard = _viewingMoveIndex == -1
+                  ? _previewBoard
+                  : _previewBoard.getBoardAtMoveIndex(_viewingMoveIndex);
+
               return Row(
                 children: [
-                  // Left Side: Pure 1:1 Chess Board Only (No text, no buttons)
+                  // Left Side: Top/Bottom Player Bars + 1:1 Chess Board + Move History Ticker
                   Expanded(
                     flex: 1,
                     child: Container(
                       color: AppColors.backgroundDark,
-                      child: Center(
-                        child: AspectRatio(
-                          aspectRatio: 1.0,
-                          child: ChessBoardWidget(
-                            board: _previewBoard,
-                            selectedSquare: _selectedSquare,
-                            legalMovesForSelected: _legalMoves,
-                            isFlipped: false,
-                            inCheck: _previewBoard.isInCheck(
-                              _previewBoard.currentTurn,
-                            ),
-                            onSquareTapped: _onPreviewSquareTapped,
+                      child: Column(
+                        children: [
+                          // Top Player Bar (Black) - Untimed Pass & Play
+                          PlayerHeaderWidget(
+                            color: PieceColor.black,
+                            playerName: 'Black Player',
+                            timeSeconds: 0,
+                            isActive:
+                                activeBoard.currentTurn == PieceColor.black,
+                            capturedPieces: activeBoard.capturedWhitePieces,
+                            isWinner: blackWon,
+                            isLoser: whiteWon,
                           ),
-                        ),
+                          Expanded(
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Center(
+                                  child: AspectRatio(
+                                    aspectRatio: 1.0,
+                                    child: ChessBoardWidget(
+                                      board: activeBoard,
+                                      selectedSquare: _selectedSquare,
+                                      legalMovesForSelected: _legalMoves,
+                                      isFlipped: false,
+                                      inCheck: activeBoard.isInCheck(
+                                        activeBoard.currentTurn,
+                                      ),
+                                      onSquareTapped: _onPreviewSquareTapped,
+                                    ),
+                                  ),
+                                ),
+                                // Board-Constrained Game Over Overlay Card (Constrained strictly to left board)
+                                if ((isCheckmate || isStalemate) &&
+                                    !_hideGameOverOverlay)
+                                  Container(
+                                    margin: const EdgeInsets.all(20),
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceDark.withAlpha(
+                                        245,
+                                      ),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: AppColors.gold,
+                                        width: 2,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Colors.black87,
+                                          blurRadius: 16,
+                                          offset: Offset(0, 6),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          isCheckmate
+                                              ? 'Checkmate! $winnerName Wins 🏆'
+                                              : 'Stalemate! Draw 🤝',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: AppColors.gold,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const Text(
+                                          'Game over! Would you like to view the board, reset, or start a match?',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: AppColors.ivoryMuted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 16),
+                                        Wrap(
+                                          alignment: WrapAlignment.center,
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor:
+                                                    AppColors.ivory,
+                                                side: const BorderSide(
+                                                  color: AppColors.ivoryMuted,
+                                                ),
+                                              ),
+                                              icon: const Icon(
+                                                Icons.visibility,
+                                                size: 16,
+                                              ),
+                                              label: const Text(
+                                                'View Board',
+                                                style: TextStyle(fontSize: 12),
+                                              ),
+                                              onPressed: () {
+                                                setState(() {
+                                                  _hideGameOverOverlay = true;
+                                                });
+                                              },
+                                            ),
+                                            TextButton.icon(
+                                              style: TextButton.styleFrom(
+                                                foregroundColor:
+                                                    AppColors.ivory,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.refresh,
+                                                size: 16,
+                                              ),
+                                              label: const Text(
+                                                'Reset',
+                                                style: TextStyle(fontSize: 12),
+                                              ),
+                                              onPressed: _resetPreviewBoard,
+                                            ),
+                                            ElevatedButton.icon(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: AppColors.gold,
+                                                foregroundColor:
+                                                    AppColors.backgroundDark,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.flash_on,
+                                                size: 16,
+                                              ),
+                                              label: const Text(
+                                                'Quick Match',
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              onPressed: _startQuickMatch,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          // Move History Ticker & Stepper Controls
+                          MoveHistoryTickerWidget(
+                            moveHistory: _previewBoard.moveHistory,
+                            activeMoveIndex: _viewingMoveIndex,
+                            onSelectMove: _onSelectMoveIndex,
+                            onStepBack: _onStepBack,
+                            onStepForward: _onStepForward,
+                            onJumpToLive: _onJumpToLive,
+                            onResetBoard: _resetPreviewBoard,
+                            isGameOver: isCheckmate || isStalemate,
+                            onShowResult: () {
+                              setState(() {
+                                _hideGameOverOverlay = false;
+                              });
+                            },
+                          ),
+                          // Bottom Player Bar (White) - Untimed Pass & Play
+                          PlayerHeaderWidget(
+                            color: PieceColor.white,
+                            playerName: 'White Player',
+                            timeSeconds: 0,
+                            isActive:
+                                activeBoard.currentTurn == PieceColor.white,
+                            capturedPieces: activeBoard.capturedBlackPieces,
+                            isWinner: whiteWon,
+                            isLoser: blackWon,
+                          ),
+                        ],
                       ),
                     ),
                   ),

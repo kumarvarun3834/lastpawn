@@ -149,6 +149,8 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
 
   void _startTimer() {
     gameTimer?.cancel();
+    if (widget.initialTimeSeconds <= 0) return; // Untimed / No Limit mode
+
     gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!isGameActive) return;
       setState(() {

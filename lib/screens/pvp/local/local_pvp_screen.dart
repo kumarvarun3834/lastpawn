@@ -63,6 +63,8 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
   void _startTimer() {
     gameTimer?.cancel();
     isGameActive = true;
+    if (widget.initialTimeSeconds <= 0) return; // Untimed / No Limit mode
+
     gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!isGameActive || gameStatus != GameStatus.active) return;
       setState(() {

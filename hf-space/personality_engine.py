@@ -1,6 +1,7 @@
 """
 LastPawn Personality Engine.
 Scores and selects moves according to bot personality profiles, character traits, and dynamic match states.
+Supports fixed-Elo personality archetype randomization.
 """
 
 import random
@@ -10,7 +11,7 @@ from typing import Optional
 import chess
 import chess.engine
 
-from bot_profiles import get_bot_profile
+from bot_profiles import get_bot_profile, get_random_personality_at_elo
 from bot_state_manager import calculate_bot_state
 from difficulty_manager import get_engine_depth, get_thinking_delay, configure_engine_elo
 
@@ -18,13 +19,22 @@ from difficulty_manager import get_engine_depth, get_thinking_delay, configure_e
 def select_personality_move(
     board: chess.Board,
     bot_id: str = "hex",
+    personality_type: Optional[str] = None,
     engine: Optional[chess.engine.SimpleEngine] = None,
     time_limit_ms: int = 800,
 ) -> dict:
     """
-    Evaluates position and selects a personality-driven move for the specified bot character.
+    Evaluates position and selects a personality-driven move for specified bot character
+    or dynamic fixed-Elo personality archetype.
     """
-    profile = get_bot_profile(bot_id)
+    if bot_id.startswith("custom_") or personality_type:
+        parts = bot_id.split("_")
+        target_elo = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 1400
+        p_type = personality_type or (parts[2] if len(parts) >= 3 else None)
+        profile = get_random_personality_at_elo(target_elo, p_type)
+    else:
+        profile = get_bot_profile(bot_id)
+
     bot_elo = profile["elo"]
     blunder_rate = profile.get("blunder_rate", 0.0)
 

@@ -11,8 +11,14 @@ class ApiConfig {
   /// Remote Hosted Backend URL
   static const String remoteBackendUrl = 'https://tempo127-lastpawn.hf.space';
 
-  /// Active Base URL (defaults to local backend for development testing)
+  /// Toggle to switch between Remote Hugging Face Space & Local Backend
+  static const bool useRemoteBackend = false;
+
+  /// Active Base URL
   static String get baseUrl {
+    if (useRemoteBackend) {
+      return remoteBackendUrl;
+    }
     if (kIsWeb) {
       return webLocalUrl;
     }

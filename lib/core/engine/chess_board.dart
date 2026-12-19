@@ -263,25 +263,35 @@ class ChessBoard {
           }
         }
 
-        // Standard & En Passant Captures
+        // Standard & En Passant Captures / Attacks
         for (final dc in [-1, 1]) {
           final target = BoardSquare(from.rank + direction, from.file + dc);
           if (target.isValid) {
-            final targetPiece = getPiece(target);
-            if (targetPiece != null && targetPiece.color == enemyColor) {
-              _addPawnMove(moves, from, target, piece, targetPiece);
-            } else if (enPassantTarget != null && target == enPassantTarget) {
-              final epCaptured = Piece(type: PieceType.pawn, color: enemyColor);
+            if (ignoreCastling) {
+              // When evaluating attacked squares for king safety / checkmate, pawns control both diagonals
               moves.add(
-                ChessMove(
-                  from: from,
-                  to: target,
-                  piece: piece,
-                  capturedPiece: epCaptured,
-                  isEnPassant: true,
-                  san: '${from.algebraic[0]}x${target.algebraic}',
-                ),
+                ChessMove(from: from, to: target, piece: piece, san: ''),
               );
+            } else {
+              final targetPiece = getPiece(target);
+              if (targetPiece != null && targetPiece.color == enemyColor) {
+                _addPawnMove(moves, from, target, piece, targetPiece);
+              } else if (enPassantTarget != null && target == enPassantTarget) {
+                final epCaptured = Piece(
+                  type: PieceType.pawn,
+                  color: enemyColor,
+                );
+                moves.add(
+                  ChessMove(
+                    from: from,
+                    to: target,
+                    piece: piece,
+                    capturedPiece: epCaptured,
+                    isEnPassant: true,
+                    san: '${from.algebraic[0]}x${target.algebraic}',
+                  ),
+                );
+              }
             }
           }
         }
@@ -600,5 +610,17 @@ class ChessBoard {
     if (parts.length > 1) {
       currentTurn = (parts[1] == 'w') ? PieceColor.white : PieceColor.black;
     }
+  }
+
+  /// Returns a new ChessBoard instance reconstructed at a specific move index in history
+  ChessBoard getBoardAtMoveIndex(int moveIndex) {
+    final copy = ChessBoard();
+    if (moveIndex < 0 || moveIndex >= moveHistory.length) {
+      return copy;
+    }
+    for (int i = 0; i <= moveIndex; i++) {
+      copy.makeMove(moveHistory[i]);
+    }
+    return copy;
   }
 }

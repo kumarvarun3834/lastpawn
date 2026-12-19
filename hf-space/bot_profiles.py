@@ -1,18 +1,76 @@
 """
 LastPawn 28-Character Bot Roster Registry & PaceNaut Personality Data.
-Spans 10 Elo to 2800+ Elo across 5 distinct character leagues.
+Stored in List format with fixed-Elo personality randomization support.
 """
 
-BOT_PROFILES = {
+import random
+
+# Reusable Personality Archetypes for fixed Elo randomization
+PERSONALITY_TEMPLATES = {
+    "aggressive": {
+        "type": "aggressive",
+        "title": "Attacker",
+        "signature": "Fast King-Side Attack",
+        "attributes": {
+            "aggression": 90, "defensiveness": 35, "tactical_instinct": 80,
+            "positional_awareness": 45, "risk_appetite": 85, "sacrifice_tendency": 65,
+            "opening_creativity": 75, "endgame_skill": 50, "consistency": 60, "adaptability": 65
+        }
+    },
+    "defensive": {
+        "type": "defensive",
+        "title": "Guardian",
+        "signature": "Solid Pawn Fortress",
+        "attributes": {
+            "aggression": 35, "defensiveness": 90, "tactical_instinct": 55,
+            "positional_awareness": 85, "risk_appetite": 20, "sacrifice_tendency": 10,
+            "opening_creativity": 35, "endgame_skill": 75, "consistency": 85, "adaptability": 55
+        }
+    },
+    "tactical": {
+        "type": "tactical",
+        "title": "Tactician",
+        "signature": "Forks & Combinations",
+        "attributes": {
+            "aggression": 75, "defensiveness": 55, "tactical_instinct": 90,
+            "positional_awareness": 55, "risk_appetite": 70, "sacrifice_tendency": 45,
+            "opening_creativity": 70, "endgame_skill": 60, "consistency": 70, "adaptability": 70
+        }
+    },
+    "positional": {
+        "type": "positional",
+        "title": "Strategist",
+        "signature": "Positional Coordination",
+        "attributes": {
+            "aggression": 50, "defensiveness": 75, "tactical_instinct": 65,
+            "positional_awareness": 90, "risk_appetite": 35, "sacrifice_tendency": 20,
+            "opening_creativity": 45, "endgame_skill": 85, "consistency": 85, "adaptability": 70
+        }
+    },
+    "unpredictable": {
+        "type": "unpredictable",
+        "title": "Wildcard",
+        "signature": "Gambits & Surprises",
+        "attributes": {
+            "aggression": 80, "defensiveness": 40, "tactical_instinct": 75,
+            "positional_awareness": 50, "risk_appetite": 90, "sacrifice_tendency": 75,
+            "opening_creativity": 95, "endgame_skill": 55, "consistency": 50, "adaptability": 80
+        }
+    }
+}
+
+# 28-Character Bot Roster stored in LIST format
+BOT_PROFILES = [
     # -------------------------------------------------------------------
     # LEAGUE 0: ULTRA-BEGINNER LEAGUE (10–750 Elo)
     # -------------------------------------------------------------------
-    "pawnster": {
+    {
         "id": "pawnster",
         "name": "Pawnster",
         "elo": 10,
         "league": "ultra_beginner",
         "avatar": "child_care",
+        "personality_type": "unpredictable",
         "signature": "Random Move Generator",
         "weakness": "Completely random play",
         "blunder_rate": 0.85,
@@ -23,12 +81,13 @@ BOT_PROFILES = {
             "opening_creativity": 95, "endgame_skill": 5, "consistency": 10, "adaptability": 10
         }
     },
-    "toddler": {
+    {
         "id": "toddler",
         "name": "Toddler",
         "elo": 100,
         "league": "ultra_beginner",
         "avatar": "face_5",
+        "personality_type": "aggressive",
         "signature": "One-Move Capture Vision",
         "weakness": "Scholar's Mate vulnerability",
         "blunder_rate": 0.70,
@@ -39,12 +98,13 @@ BOT_PROFILES = {
             "opening_creativity": 80, "endgame_skill": 10, "consistency": 20, "adaptability": 15
         }
     },
-    "snoozer": {
+    {
         "id": "snoozer",
         "name": "Snoozer",
         "elo": 250,
         "league": "ultra_beginner",
         "avatar": "bedtime",
+        "personality_type": "defensive",
         "signature": "Sleepy Back-Rank Defense",
         "weakness": "Exposed back-rank checkmates",
         "blunder_rate": 0.55,
@@ -55,12 +115,13 @@ BOT_PROFILES = {
             "opening_creativity": 30, "endgame_skill": 15, "consistency": 30, "adaptability": 20
         }
     },
-    "sprout": {
+    {
         "id": "sprout",
         "name": "Sprout",
         "elo": 400,
         "league": "ultra_beginner",
         "avatar": "eco",
+        "personality_type": "unpredictable",
         "signature": "Wild Pawn Storm",
         "weakness": "Weak square complexes",
         "blunder_rate": 0.45,
@@ -71,14 +132,15 @@ BOT_PROFILES = {
             "opening_creativity": 85, "endgame_skill": 20, "consistency": 35, "adaptability": 30
         }
     },
-    "gizmo": {
+    {
         "id": "gizmo",
         "name": "Gizmo",
         "elo": 600,
         "league": "ultra_beginner",
         "avatar": "memory",
+        "personality_type": "tactical",
         "signature": "Minor Piece Skirmishes",
-        "weakness": "Over-committing knights/bishops",
+        "weakness": "Over-committing minor pieces",
         "blunder_rate": 0.35,
         "radar": {"attack": 45, "defense": 35, "tactics": 40, "position": 35, "creativity": 55, "endgame": 30},
         "attributes": {
@@ -87,12 +149,13 @@ BOT_PROFILES = {
             "opening_creativity": 60, "endgame_skill": 30, "consistency": 45, "adaptability": 40
         }
     },
-    "mite": {
+    {
         "id": "mite",
         "name": "Mite",
         "elo": 750,
         "league": "ultra_beginner",
         "avatar": "pest_control",
+        "personality_type": "aggressive",
         "signature": "Greedy High-Value Hunts",
         "weakness": "Absolute pins",
         "blunder_rate": 0.28,
@@ -107,12 +170,13 @@ BOT_PROFILES = {
     # -------------------------------------------------------------------
     # LEAGUE 1: BEGINNER LEAGUE (800–1100 Elo)
     # -------------------------------------------------------------------
-    "pip": {
+    {
         "id": "pip",
         "name": "Pip",
         "elo": 800,
         "league": "beginner",
         "avatar": "child_friendly",
+        "personality_type": "positional",
         "signature": "Simple Piece Development",
         "weakness": "Hanging pieces",
         "blunder_rate": 0.22,
@@ -123,12 +187,13 @@ BOT_PROFILES = {
             "opening_creativity": 40, "endgame_skill": 40, "consistency": 55, "adaptability": 45
         }
     },
-    "bouncer": {
+    {
         "id": "bouncer",
         "name": "Bouncer",
         "elo": 900,
         "league": "beginner",
         "avatar": "sports_basketball",
+        "personality_type": "aggressive",
         "signature": "Knight-Heavy Outposts",
         "weakness": "Poor opening development",
         "blunder_rate": 0.18,
@@ -139,12 +204,13 @@ BOT_PROFILES = {
             "opening_creativity": 70, "endgame_skill": 40, "consistency": 50, "adaptability": 50
         }
     },
-    "brick": {
+    {
         "id": "brick",
         "name": "Brick",
         "elo": 1000,
         "league": "beginner",
         "avatar": "foundation",
+        "personality_type": "defensive",
         "signature": "Early Piece Exchanges",
         "weakness": "Predictable plans",
         "blunder_rate": 0.14,
@@ -155,12 +221,13 @@ BOT_PROFILES = {
             "opening_creativity": 30, "endgame_skill": 45, "consistency": 65, "adaptability": 40
         }
     },
-    "wanderer": {
+    {
         "id": "wanderer",
         "name": "Wanderer",
         "elo": 1100,
         "league": "beginner",
         "avatar": "explore",
+        "personality_type": "tactical",
         "signature": "Long Diagonal Attacks",
         "weakness": "Ignores central control",
         "blunder_rate": 0.10,
@@ -175,12 +242,13 @@ BOT_PROFILES = {
     # -------------------------------------------------------------------
     # LEAGUE 2: COMPETITIVE LEAGUE (1200–1600 Elo)
     # -------------------------------------------------------------------
-    "blitz": {
+    {
         "id": "blitz",
         "name": "Blitz",
         "elo": 1200,
         "league": "competitive",
         "avatar": "bolt",
+        "personality_type": "aggressive",
         "signature": "Fast Open Attacking",
         "weakness": "Overextension",
         "blunder_rate": 0.07,
@@ -191,12 +259,13 @@ BOT_PROFILES = {
             "opening_creativity": 70, "endgame_skill": 45, "consistency": 55, "adaptability": 60
         }
     },
-    "guardian": {
+    {
         "id": "guardian",
         "name": "Guardian",
         "elo": 1300,
         "league": "competitive",
         "avatar": "shield",
+        "personality_type": "defensive",
         "signature": "Defensive Pawn Structures",
         "weakness": "Passive play",
         "blunder_rate": 0.05,
@@ -207,12 +276,13 @@ BOT_PROFILES = {
             "opening_creativity": 35, "endgame_skill": 60, "consistency": 75, "adaptability": 50
         }
     },
-    "hex": {
+    {
         "id": "hex",
         "name": "Hex",
         "elo": 1400,
         "league": "competitive",
         "avatar": "auto_awesome",
+        "personality_type": "tactical",
         "signature": "Forks & Discovered Attacks",
         "weakness": "Positional patience",
         "blunder_rate": 0.04,
@@ -223,12 +293,13 @@ BOT_PROFILES = {
             "opening_creativity": 75, "endgame_skill": 55, "consistency": 65, "adaptability": 65
         }
     },
-    "professor": {
+    {
         "id": "professor",
         "name": "Professor",
         "elo": 1500,
         "league": "competitive",
         "avatar": "menu_book",
+        "personality_type": "positional",
         "signature": "Positional Coordination",
         "weakness": "Speculative attacks",
         "blunder_rate": 0.03,
@@ -239,12 +310,13 @@ BOT_PROFILES = {
             "opening_creativity": 45, "endgame_skill": 75, "consistency": 80, "adaptability": 65
         }
     },
-    "rogue": {
+    {
         "id": "rogue",
         "name": "Rogue",
         "elo": 1550,
         "league": "competitive",
         "avatar": "psychology",
+        "personality_type": "unpredictable",
         "signature": "Gambit Openings",
         "weakness": "Material sacrifices",
         "blunder_rate": 0.03,
@@ -255,12 +327,13 @@ BOT_PROFILES = {
             "opening_creativity": 90, "endgame_skill": 60, "consistency": 60, "adaptability": 70
         }
     },
-    "vixen": {
+    {
         "id": "vixen",
         "name": "Vixen",
         "elo": 1600,
         "league": "competitive",
         "avatar": "sports_kabaddi",
+        "personality_type": "tactical",
         "signature": "Tactical Traps & Counters",
         "weakness": "Predictable defensive transitions",
         "blunder_rate": 0.02,
@@ -275,12 +348,13 @@ BOT_PROFILES = {
     # -------------------------------------------------------------------
     # LEAGUE 3: ELITE LEAGUE (1700–2200 Elo)
     # -------------------------------------------------------------------
-    "phantom": {
+    {
         "id": "phantom",
         "name": "Phantom",
         "elo": 1700,
         "league": "elite",
         "avatar": "visibility_off",
+        "personality_type": "positional",
         "signature": "Quiet Buildup into Attacks",
         "weakness": "Slow pressure build",
         "blunder_rate": 0.01,
@@ -291,12 +365,13 @@ BOT_PROFILES = {
             "opening_creativity": 70, "endgame_skill": 70, "consistency": 80, "adaptability": 75
         }
     },
-    "titan": {
+    {
         "id": "titan",
         "name": "Titan",
         "elo": 1800,
         "league": "elite",
         "avatar": "account_balance",
+        "personality_type": "positional",
         "signature": "Central Domination",
         "weakness": "Less adventurous",
         "blunder_rate": 0.005,
@@ -307,12 +382,13 @@ BOT_PROFILES = {
             "opening_creativity": 50, "endgame_skill": 80, "consistency": 85, "adaptability": 75
         }
     },
-    "overdrive": {
+    {
         "id": "overdrive",
         "name": "Overdrive",
         "elo": 1900,
         "league": "elite",
         "avatar": "speed",
+        "personality_type": "aggressive",
         "signature": "King-Side Pressure",
         "weakness": "Dynamic risk-taking",
         "blunder_rate": 0.003,
@@ -323,12 +399,13 @@ BOT_PROFILES = {
             "opening_creativity": 80, "endgame_skill": 70, "consistency": 75, "adaptability": 80
         }
     },
-    "oracle": {
+    {
         "id": "oracle",
         "name": "Oracle",
         "elo": 2000,
         "league": "elite",
         "avatar": "lightbulb",
+        "personality_type": "defensive",
         "signature": "Endgame Mastery",
         "weakness": "Limited tactical surprise",
         "blunder_rate": 0.001,
@@ -339,12 +416,13 @@ BOT_PROFILES = {
             "opening_creativity": 60, "endgame_skill": 95, "consistency": 90, "adaptability": 85
         }
     },
-    "reaper": {
+    {
         "id": "reaper",
         "name": "Reaper",
         "elo": 2100,
         "league": "elite",
         "avatar": "gavel",
+        "personality_type": "tactical",
         "signature": "Punishing Inaccuracies",
         "weakness": "Prefers sharp positions",
         "blunder_rate": 0.0,
@@ -355,12 +433,13 @@ BOT_PROFILES = {
             "opening_creativity": 75, "endgame_skill": 85, "consistency": 90, "adaptability": 85
         }
     },
-    "monarch": {
+    {
         "id": "monarch",
         "name": "Monarch",
         "elo": 2200,
         "league": "elite",
         "avatar": "military_tech",
+        "personality_type": "positional",
         "signature": "Balanced Conversion",
         "weakness": "Few unusual openings",
         "blunder_rate": 0.0,
@@ -375,12 +454,13 @@ BOT_PROFILES = {
     # -------------------------------------------------------------------
     # LEAGUE 4: LEGENDARY LEAGUE (2300–2800+ Elo)
     # -------------------------------------------------------------------
-    "nemesis": {
+    {
         "id": "nemesis",
         "name": "Nemesis",
         "elo": 2300,
         "league": "legendary",
         "avatar": "dangerous",
+        "personality_type": "tactical",
         "signature": "Exploiting Repeated Weaknesses",
         "weakness": "Deep positional locks",
         "blunder_rate": 0.0,
@@ -391,12 +471,13 @@ BOT_PROFILES = {
             "opening_creativity": 80, "endgame_skill": 90, "consistency": 95, "adaptability": 95
         }
     },
-    "frost": {
+    {
         "id": "frost",
         "name": "Frost",
         "elo": 2400,
         "league": "legendary",
         "avatar": "ac_unit",
+        "personality_type": "defensive",
         "signature": "Defensive Precision & Simplification",
         "weakness": "Extremely stubborn defense",
         "blunder_rate": 0.0,
@@ -407,12 +488,13 @@ BOT_PROFILES = {
             "opening_creativity": 60, "endgame_skill": 95, "consistency": 98, "adaptability": 90
         }
     },
-    "singularity": {
+    {
         "id": "singularity",
         "name": "Singularity",
         "elo": 2500,
         "league": "legendary",
         "avatar": "all_inclusive",
+        "personality_type": "unpredictable",
         "signature": "Unusual Tactical Resources",
         "weakness": "None",
         "blunder_rate": 0.0,
@@ -423,12 +505,13 @@ BOT_PROFILES = {
             "opening_creativity": 95, "endgame_skill": 92, "consistency": 95, "adaptability": 95
         }
     },
-    "overlord": {
+    {
         "id": "overlord",
         "name": "Overlord",
         "elo": 2600,
         "league": "legendary",
         "avatar": "workspace_premium",
+        "personality_type": "positional",
         "signature": "Relentless Positional Pressure",
         "weakness": "None",
         "blunder_rate": 0.0,
@@ -439,12 +522,13 @@ BOT_PROFILES = {
             "opening_creativity": 85, "endgame_skill": 96, "consistency": 98, "adaptability": 95
         }
     },
-    "axiom": {
+    {
         "id": "axiom",
         "name": "Axiom",
         "elo": 2700,
         "league": "legendary",
         "avatar": "precision_manufacturing",
+        "personality_type": "positional",
         "signature": "Engine Precision & Calculation",
         "weakness": "None",
         "blunder_rate": 0.0,
@@ -455,12 +539,13 @@ BOT_PROFILES = {
             "opening_creativity": 85, "endgame_skill": 98, "consistency": 99, "adaptability": 98
         }
     },
-    "the_last_pawn": {
+    {
         "id": "the_last_pawn",
         "name": "The Last Pawn",
         "elo": 2850,
         "league": "legendary",
         "avatar": "shield",
+        "personality_type": "unpredictable",
         "signature": "Ultimate Stockfish Challenge",
         "weakness": "None",
         "blunder_rate": 0.0,
@@ -471,9 +556,48 @@ BOT_PROFILES = {
             "opening_creativity": 100, "endgame_skill": 100, "consistency": 100, "adaptability": 100
         }
     }
-}
+]
 
 
 def get_bot_profile(bot_id: str) -> dict:
-    """Retrieves a bot profile by ID, defaulting to medium bot (Hex) if not found."""
-    return BOT_PROFILES.get(bot_id.lower(), BOT_PROFILES["hex"])
+    """Retrieves a bot profile dictionary by ID from the BOT_PROFILES list."""
+    bot_id_clean = bot_id.lower()
+    for bot in BOT_PROFILES:
+        if bot["id"] == bot_id_clean:
+            return bot
+    return BOT_PROFILES[12]  # Fallback to Hex (1400 Elo)
+
+
+def get_random_personality_at_elo(target_elo: int, personality_type: str = None) -> dict:
+    """
+    Generates a dynamic bot profile with a randomized or specified personality archetype
+    at a fixed Elo rating.
+    """
+    available_types = list(PERSONALITY_TEMPLATES.keys())
+    p_type = (
+        personality_type.lower()
+        if (personality_type and personality_type.lower() in available_types)
+        else random.choice(available_types)
+    )
+    template = PERSONALITY_TEMPLATES[p_type]
+
+    return {
+        "id": f"custom_{p_type}_{target_elo}",
+        "name": f"{template['title']} ({target_elo})",
+        "elo": target_elo,
+        "league": "custom",
+        "avatar": "psychology",
+        "personality_type": p_type,
+        "signature": template["signature"],
+        "weakness": "Fixed Elo challenge",
+        "blunder_rate": 0.0 if target_elo >= 1800 else (0.25 if target_elo < 1000 else 0.05),
+        "radar": {
+            "attack": template["attributes"]["aggression"],
+            "defense": template["attributes"]["defensiveness"],
+            "tactics": template["attributes"]["tactical_instinct"],
+            "position": template["attributes"]["positional_awareness"],
+            "creativity": template["attributes"]["opening_creativity"],
+            "endgame": template["attributes"]["endgame_skill"],
+        },
+        "attributes": template["attributes"],
+    }

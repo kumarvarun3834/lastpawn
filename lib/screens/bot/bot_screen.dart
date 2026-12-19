@@ -66,6 +66,8 @@ class _BotScreenState extends State<BotScreen> {
 
   void _startTimer() {
     gameTimer?.cancel();
+    if (widget.initialTimeSeconds <= 0) return; // Untimed / No Limit mode
+
     gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!isGameActive) return;
       setState(() {
@@ -170,12 +172,15 @@ class _BotScreenState extends State<BotScreen> {
         });
       }
 
-      if (result['isCheckmate'] == true) {
+      final status = board.getGameStatus();
+      if (status == GameStatus.checkmate || result['isCheckmate'] == true) {
         isGameActive = false;
-        _showGameOverDialog('Defeat! Stockfish Checkmated You');
-      } else if (result['isDraw'] == true) {
+        _showGameOverDialog('Defeat! Checkmated by Bot 🏆');
+        return;
+      } else if (status == GameStatus.stalemate || result['isDraw'] == true) {
         isGameActive = false;
-        _showGameOverDialog('Game Over: Draw');
+        _showGameOverDialog('Game Over: Draw 🤝');
+        return;
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

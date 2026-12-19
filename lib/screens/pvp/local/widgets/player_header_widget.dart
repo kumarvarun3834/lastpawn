@@ -8,6 +8,9 @@ class PlayerHeaderWidget extends StatelessWidget {
   final int timeSeconds;
   final bool isActive;
   final List<Piece> capturedPieces;
+  final String? playerName;
+  final bool isWinner;
+  final bool isLoser;
 
   const PlayerHeaderWidget({
     super.key,
@@ -15,9 +18,13 @@ class PlayerHeaderWidget extends StatelessWidget {
     required this.timeSeconds,
     required this.isActive,
     required this.capturedPieces,
+    this.playerName,
+    this.isWinner = false,
+    this.isLoser = false,
   });
 
   String _formatTime(int totalSeconds) {
+    if (totalSeconds <= 0) return '∞';
     final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
     final secs = (totalSeconds % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
@@ -26,70 +33,222 @@ class PlayerHeaderWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isWhite = color == PieceColor.white;
-    final name = isWhite ? 'Player 1 (White)' : 'Player 2 (Black)';
+    final name =
+        playerName ?? (isWhite ? 'Player 1 (White)' : 'Player 2 (Black)');
     final avatarIcon = isWhite ? Icons.person : Icons.person_outline;
 
+    final borderColor = isWinner
+        ? Colors.greenAccent
+        : (isLoser
+              ? Colors.redAccent
+              : (isActive ? AppColors.gold : AppColors.surfaceCard));
+
+    const borderWidth =
+        2.0; // Fixed border width to eliminate board layout shift
+
+    final boxShadow = isWinner
+        ? [
+            BoxShadow(
+              color: Colors.greenAccent.withAlpha(90),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ]
+        : (isActive
+              ? [
+                  BoxShadow(
+                    color: AppColors.gold.withAlpha(40),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null);
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: isActive ? AppColors.surfaceCard : AppColors.surfaceDark,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isActive ? AppColors.gold : Colors.white10,
-          width: isActive ? 2 : 1,
-        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor, width: borderWidth),
+        boxShadow: boxShadow,
       ),
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: isWhite ? AppColors.ivory : AppColors.surfaceDark,
+            backgroundColor: isWhite
+                ? AppColors.ivory
+                : AppColors.backgroundDark,
+            radius: 18,
             child: Icon(
               avatarIcon,
               color: isWhite ? Colors.black : AppColors.gold,
+              size: 22,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  name,
-                  style: TextStyle(
-                    color: isActive ? AppColors.gold : AppColors.ivory,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      name,
+                      style: TextStyle(
+                        color: isWinner
+                            ? Colors.greenAccent
+                            : (isLoser
+                                  ? Colors.redAccent
+                                  : (isActive
+                                        ? AppColors.gold
+                                        : AppColors.ivory)),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    if (isWinner) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.greenAccent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          '🏆 WINNER',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isLoser) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.redAccent.withAlpha(40),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.redAccent),
+                        ),
+                        child: const Text(
+                          'LOSER',
+                          style: TextStyle(
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  capturedPieces.map((p) => p.symbol).join(' '),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.ivoryMuted,
-                  ),
-                ),
+                const SizedBox(height: 4),
+                GroupedCapturedPiecesWidget(capturedPieces: capturedPieces),
               ],
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: isActive ? AppColors.gold : Colors.black38,
+              color: AppColors.backgroundDark,
               borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.gold, width: 1),
             ),
             child: Text(
               _formatTime(timeSeconds),
-              style: TextStyle(
-                color: isActive ? Colors.black : AppColors.ivory,
-                fontSize: 18,
+              style: const TextStyle(
+                color: AppColors.gold,
+                fontSize: 16,
                 fontWeight: FontWeight.bold,
                 fontFamily: 'monospace',
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class GroupedCapturedPiecesWidget extends StatelessWidget {
+  final List<Piece> capturedPieces;
+
+  const GroupedCapturedPiecesWidget({super.key, required this.capturedPieces});
+
+  @override
+  Widget build(BuildContext context) {
+    if (capturedPieces.isEmpty) {
+      return const SizedBox(
+        height: 20,
+      ); // Fixed blank padding height before pieces are captured
+    }
+
+    final Map<PieceType, List<Piece>> grouped = {};
+    for (final p in capturedPieces) {
+      grouped.putIfAbsent(p.type, () => []).add(p);
+    }
+
+    const order = [
+      PieceType.pawn,
+      PieceType.knight,
+      PieceType.bishop,
+      PieceType.rook,
+      PieceType.queen,
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: order.where((t) => grouped.containsKey(t)).map((t) {
+          final pieces = grouped[t]!;
+          final count = pieces.length;
+          final symbol = pieces.first.symbol;
+          final isPieceWhite = pieces.first.color == PieceColor.white;
+
+          return Container(
+            margin: const EdgeInsets.only(right: 8),
+            height: 20,
+            width: 16.0 + ((count - 1) * 7.0),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Grouped pieces stacked side-by-side with slight offset
+                for (int i = 0; i < count; i++)
+                  Positioned(
+                    left: i * 7.0,
+                    top: 0,
+                    child: Text(
+                      symbol,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.0,
+                        color: isPieceWhite ? AppColors.ivory : Colors.black,
+                        shadows: const [
+                          Shadow(
+                            blurRadius: 2.0,
+                            color: Colors.black54,
+                            offset: Offset(1, 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
