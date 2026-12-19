@@ -5,15 +5,18 @@ import '../../core/engine/models/board_square.dart';
 import '../../core/engine/models/chess_move.dart';
 import '../../core/engine/models/game_status.dart';
 import '../../core/engine/models/piece.dart';
+import '../../core/providers/navigation_state_provider.dart';
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
+import '../../core/widgets/game_view_template_widget.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
 import '../bot/bot_roster_screen.dart';
-import '../pvp/local/widgets/chess_board_widget.dart';
-import '../pvp/local/widgets/move_history_ticker_widget.dart';
-import '../pvp/local/widgets/player_header_widget.dart';
+import '../learn/learn_tab_screen.dart';
+import '../profile/profile_tab_screen.dart';
 import '../pvp/online/online_pvp_screen.dart';
+import '../settings/settings_screen.dart';
+import '../stats/stats_tab_screen.dart';
 import 'widgets/color_selection_animation_dialog.dart';
 import 'widgets/game_mode_card.dart';
 import 'widgets/game_setup_modal.dart';
@@ -35,7 +38,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<ChessMove> _legalMoves = [];
   int _viewingMoveIndex = -1; // -1 means live current turn
   bool _hideGameOverOverlay = false;
-  bool _showBotRoster = false;
 
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
@@ -415,188 +417,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               return Row(
                 children: [
-                  // Left Side: Top/Bottom Player Bars + 1:1 Chess Board + Move History Ticker
+                  // Left Side: Template Game Board View
                   Expanded(
                     flex: 1,
-                    child: Container(
-                      color: AppColors.backgroundDark,
-                      child: Column(
-                        children: [
-                          // Top Player Bar (Black) - Untimed Pass & Play
-                          PlayerHeaderWidget(
-                            color: PieceColor.black,
-                            playerName: 'Black Player',
-                            timeSeconds: 0,
-                            isActive:
-                                activeBoard.currentTurn == PieceColor.black,
-                            capturedPieces: activeBoard.capturedWhitePieces,
-                            isWinner: blackWon,
-                            isLoser: whiteWon,
-                          ),
-                          Expanded(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Center(
-                                  child: AspectRatio(
-                                    aspectRatio: 1.0,
-                                    child: ChessBoardWidget(
-                                      board: activeBoard,
-                                      selectedSquare: _selectedSquare,
-                                      legalMovesForSelected: _legalMoves,
-                                      isFlipped: false,
-                                      inCheck: activeBoard.isInCheck(
-                                        activeBoard.currentTurn,
-                                      ),
-                                      onSquareTapped: _onPreviewSquareTapped,
-                                    ),
-                                  ),
-                                ),
-                                // Board-Constrained Game Over Overlay Card (Constrained strictly to left board)
-                                if ((isCheckmate || isStalemate) &&
-                                    !_hideGameOverOverlay)
-                                  Container(
-                                    margin: const EdgeInsets.all(20),
-                                    padding: const EdgeInsets.all(20),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceDark.withAlpha(
-                                        245,
-                                      ),
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: AppColors.gold,
-                                        width: 2,
-                                      ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Colors.black87,
-                                          blurRadius: 16,
-                                          offset: Offset(0, 6),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          isCheckmate
-                                              ? 'Checkmate! $winnerName Wins 🏆'
-                                              : 'Stalemate! Draw 🤝',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: AppColors.gold,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 18,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        const Text(
-                                          'Game over! Would you like to view the board, reset, or start a match?',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: AppColors.ivoryMuted,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Wrap(
-                                          alignment: WrapAlignment.center,
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            OutlinedButton.icon(
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor:
-                                                    AppColors.ivory,
-                                                side: const BorderSide(
-                                                  color: AppColors.ivoryMuted,
-                                                ),
-                                              ),
-                                              icon: const Icon(
-                                                Icons.visibility,
-                                                size: 16,
-                                              ),
-                                              label: const Text(
-                                                'View Board',
-                                                style: TextStyle(fontSize: 12),
-                                              ),
-                                              onPressed: () {
-                                                setState(() {
-                                                  _hideGameOverOverlay = true;
-                                                });
-                                              },
-                                            ),
-                                            TextButton.icon(
-                                              style: TextButton.styleFrom(
-                                                foregroundColor:
-                                                    AppColors.ivory,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.refresh,
-                                                size: 16,
-                                              ),
-                                              label: const Text(
-                                                'Reset',
-                                                style: TextStyle(fontSize: 12),
-                                              ),
-                                              onPressed: _resetPreviewBoard,
-                                            ),
-                                            ElevatedButton.icon(
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: AppColors.gold,
-                                                foregroundColor:
-                                                    AppColors.backgroundDark,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.flash_on,
-                                                size: 16,
-                                              ),
-                                              label: const Text(
-                                                'Quick Match',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              onPressed: _startQuickMatch,
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          // Move History Ticker & Stepper Controls
-                          MoveHistoryTickerWidget(
-                            moveHistory: _previewBoard.moveHistory,
-                            activeMoveIndex: _viewingMoveIndex,
-                            onSelectMove: _onSelectMoveIndex,
-                            onStepBack: _onStepBack,
-                            onStepForward: _onStepForward,
-                            onJumpToLive: _onJumpToLive,
-                            onResetBoard: _resetPreviewBoard,
-                            isGameOver: isCheckmate || isStalemate,
-                            onShowResult: () {
-                              setState(() {
-                                _hideGameOverOverlay = false;
-                              });
-                            },
-                          ),
-                          // Bottom Player Bar (White) - Untimed Pass & Play
-                          PlayerHeaderWidget(
-                            color: PieceColor.white,
-                            playerName: 'White Player',
-                            timeSeconds: 0,
-                            isActive:
-                                activeBoard.currentTurn == PieceColor.white,
-                            capturedPieces: activeBoard.capturedBlackPieces,
-                            isWinner: whiteWon,
-                            isLoser: blackWon,
-                          ),
-                        ],
-                      ),
+                    child: GameViewTemplateWidget(
+                      board: _previewBoard,
+                      selectedSquare: _selectedSquare,
+                      legalMovesForSelected: _legalMoves,
+                      activeMoveIndex: _viewingMoveIndex,
+                      topPlayerName: 'Black Player',
+                      bottomPlayerName: 'White Player',
+                      topTimeSeconds: 0,
+                      bottomTimeSeconds: 0,
+                      topIsActive: activeBoard.currentTurn == PieceColor.black,
+                      bottomIsActive:
+                          activeBoard.currentTurn == PieceColor.white,
+                      topCapturedPieces: activeBoard.capturedWhitePieces,
+                      bottomCapturedPieces: activeBoard.capturedBlackPieces,
+                      topIsWinner: blackWon,
+                      topIsLoser: whiteWon,
+                      bottomIsWinner: whiteWon,
+                      bottomIsLoser: blackWon,
+                      isGameOver: isCheckmate || isStalemate,
+                      gameOverTitle: isCheckmate
+                          ? 'CHECKMATE! $winnerName WINS 🏆'
+                          : 'STALEMATE! DRAW 🤝',
+                      hideGameOverOverlay: _hideGameOverOverlay,
+                      onSquareTapped: _onPreviewSquareTapped,
+                      onSelectMove: _onSelectMoveIndex,
+                      onStepBack: _onStepBack,
+                      onStepForward: _onStepForward,
+                      onJumpToLive: _onJumpToLive,
+                      onResetBoard: _resetPreviewBoard,
+                      onToggleGameOverOverlay: () {
+                        setState(() {
+                          _hideGameOverOverlay = !_hideGameOverOverlay;
+                        });
+                      },
                     ),
                   ),
                   const VerticalDivider(
@@ -604,17 +461,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 1,
                     color: AppColors.surfaceCard,
                   ),
-                  // Right Side: Embedded Bot Roster or Dashboard Home Screen
+                  // Right Side: Provider-Driven Panel Routing
                   Expanded(
                     flex: 1,
-                    child: _showBotRoster
-                        ? BotRosterScreen(
-                            isEmbedded: true,
-                            onClose: () {
-                              setState(() => _showBotRoster = false);
-                            },
-                          )
-                        : dashboardContent,
+                    child: ListenableBuilder(
+                      listenable: NavigationStateProvider(),
+                      builder: (context, _) {
+                        final provider = NavigationStateProvider();
+                        switch (provider.currentRoute) {
+                          case DashboardPanelRoute.botRoster:
+                            return BotRosterScreen(
+                              isEmbedded: true,
+                              onClose: () => provider.navigateToHome(),
+                            );
+                          case DashboardPanelRoute.gameSetup:
+                            return GameSetupModal(
+                              mode: provider.selectedMode,
+                              initialBotId: provider.selectedBotId,
+                              isEmbedded: true,
+                              onClose: () {
+                                if (provider.selectedBotId != null) {
+                                  provider.navigateToBotRoster();
+                                } else {
+                                  provider.navigateToHome();
+                                }
+                              },
+                            );
+                          case DashboardPanelRoute.learn:
+                            return LearnTabScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                            );
+                          case DashboardPanelRoute.stats:
+                            return StatsTabScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                            );
+                          case DashboardPanelRoute.profile:
+                            return ProfileTabScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                            );
+                          case DashboardPanelRoute.settings:
+                            return const SettingsScreen();
+                          case DashboardPanelRoute.home:
+                            return dashboardContent;
+                        }
+                      },
+                    ),
                   ),
                 ],
               );
@@ -638,7 +529,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           AuthPromptDialog.show(context, 'Stockfish AI Computer');
         } else {
           if (isWideScreen) {
-            setState(() => _showBotRoster = true);
+            NavigationStateProvider().navigateToBotRoster();
           } else {
             Navigator.push(
               context,
@@ -658,7 +549,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (FirebaseHelper().isAnonymous) {
           AuthPromptDialog.show(context, 'Online Multiplayer');
         } else {
-          GameSetupModal.show(context, GameModeType.online);
+          if (isWideScreen) {
+            NavigationStateProvider().openGameSetup(GameModeType.online);
+          } else {
+            GameSetupModal.show(context, GameModeType.online);
+          }
         }
       },
     );
@@ -669,7 +564,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.people_outline,
       layout: GameModeCardLayout.standard,
       onTap: () {
-        GameSetupModal.show(context, GameModeType.local);
+        if (isWideScreen) {
+          NavigationStateProvider().openGameSetup(GameModeType.local);
+        } else {
+          GameSetupModal.show(context, GameModeType.local);
+        }
       },
     );
 

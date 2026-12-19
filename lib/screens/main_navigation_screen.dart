@@ -2,10 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config/app_defaults.dart';
+import '../core/providers/navigation_state_provider.dart';
 import '../core/services/firebase_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/app_logo.dart';
-import 'auth/auth_screen.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'learn/learn_tab_screen.dart';
 import 'profile/profile_tab_screen.dart';
@@ -41,7 +41,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         final bool isDesktop = constraints.maxWidth >= 1000;
 
         if (isDesktop) {
-          // Desktop Layout with Left Navigation Sidebar
+          // Desktop Layout with Left Sidebar, Permanent 1:1 Chessboard, and Dynamic Right Panel
           return Scaffold(
             body: Row(
               children: [
@@ -53,10 +53,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   color: AppColors.surfaceCard,
                 ),
 
-                // Center Main Content Area
-                Expanded(
-                  child: IndexedStack(index: _currentIndex, children: pages),
-                ),
+                // Center/Right Area: Permanent 1:1 Chessboard (Left) + Dynamic Right Panel (Right)
+                Expanded(child: DashboardScreen(onOpenDrawer: _openDrawer)),
               ],
             ),
           );
@@ -179,109 +177,39 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     title: 'Profile',
                     subtitle: 'Account Settings & Elo',
                   ),
-                  const SizedBox(height: 6),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: const Icon(
-                      Icons.settings,
-                      color: AppColors.gold,
-                      size: 20,
-                    ),
-                    title: const Text(
-                      'Settings',
-                      style: TextStyle(
-                        color: AppColors.ivory,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 13,
-                      ),
-                    ),
-                    subtitle: const Text(
-                      'Preferences & Account',
-                      style: TextStyle(
-                        color: AppColors.ivoryMuted,
-                        fontSize: 10,
-                      ),
-                    ),
-                    onTap: () {
-                      debugPrint('[DEV CLICK] Sidebar: Settings clicked');
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const SettingsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: Icon(
-                      FirebaseHelper().isAnonymous ? Icons.login : Icons.logout,
-                      color: FirebaseHelper().isAnonymous
-                          ? AppColors.gold
-                          : Colors.redAccent,
-                      size: 20,
-                    ),
-                    title: Text(
-                      FirebaseHelper().isAnonymous
-                          ? 'Sign In / Register'
-                          : 'Sign Out Account',
-                      style: TextStyle(
-                        color: FirebaseHelper().isAnonymous
-                            ? AppColors.gold
-                            : Colors.redAccent,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                    subtitle: Text(
-                      FirebaseHelper().isAnonymous
-                          ? 'Pass & Play only'
-                          : 'Online & Engine active',
-                      style: const TextStyle(
-                        color: AppColors.ivoryMuted,
-                        fontSize: 10,
-                      ),
-                    ),
-                    onTap: () async {
-                      if (FirebaseHelper().isAnonymous) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const AuthScreen(),
-                          ),
-                        );
-                      } else {
-                        final navigator = Navigator.of(context);
-                        await FirebaseHelper().signOut();
-                        if (!mounted) return;
-                        navigator.pushAndRemoveUntil(
-                          MaterialPageRoute(
-                            builder: (context) => const AuthScreen(),
-                          ),
-                          (route) => false,
-                        );
-                      }
-                    },
-                  ),
                 ],
               ),
             ),
 
-            const Divider(color: AppColors.surfaceCard, height: 1),
-
-            // Footer
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(
-                child: Text(
-                  'v1.0.0 • LastPawn Engine',
-                  style: TextStyle(color: AppColors.ivoryMuted, fontSize: 11),
+            // Settings Tile at Bottom of Sidebar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
+                leading: const Icon(
+                  Icons.settings,
+                  color: AppColors.gold,
+                  size: 20,
+                ),
+                title: const Text(
+                  'Settings',
+                  style: TextStyle(
+                    color: AppColors.ivory,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Preferences & Account',
+                  style: TextStyle(color: AppColors.ivoryMuted, fontSize: 10),
+                ),
+                onTap: () {
+                  debugPrint('[DEV CLICK] Sidebar: Settings clicked');
+                  setState(() => _currentIndex = 4);
+                  NavigationStateProvider().selectNavTab(4);
+                },
               ),
             ),
           ],
@@ -303,6 +231,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       onTap: () {
         debugPrint('[DEV CLICK] Desktop Sidebar item clicked: $title ($index)');
         setState(() => _currentIndex = index);
+        NavigationStateProvider().selectNavTab(index);
       },
       borderRadius: BorderRadius.circular(14),
       child: Container(
@@ -477,110 +406,44 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     title: 'Profile',
                     subtitle: 'Account Settings & Rating',
                   ),
-                  const SizedBox(height: 6),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: const Icon(
-                      Icons.settings,
-                      color: AppColors.gold,
-                      size: 20,
-                    ),
-                    title: const Text(
-                      'Settings',
-                      style: TextStyle(
-                        color: AppColors.ivory,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                    subtitle: const Text(
-                      'Preferences & Account',
-                      style: TextStyle(
-                        color: AppColors.ivoryMuted,
-                        fontSize: 11,
-                      ),
-                    ),
-                    onTap: () {
-                      debugPrint('[DEV CLICK] Side Menu: Settings clicked');
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const SettingsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: Icon(
-                      FirebaseHelper().isAnonymous ? Icons.login : Icons.logout,
-                      color: FirebaseHelper().isAnonymous
-                          ? AppColors.gold
-                          : Colors.redAccent,
-                      size: 20,
-                    ),
-                    title: Text(
-                      FirebaseHelper().isAnonymous
-                          ? 'Sign In / Register'
-                          : 'Sign Out Account',
-                      style: TextStyle(
-                        color: FirebaseHelper().isAnonymous
-                            ? AppColors.gold
-                            : Colors.redAccent,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                    subtitle: Text(
-                      FirebaseHelper().isAnonymous
-                          ? 'Pass & Play only'
-                          : 'Online & Engine active',
-                      style: const TextStyle(
-                        color: AppColors.ivoryMuted,
-                        fontSize: 11,
-                      ),
-                    ),
-                    onTap: () async {
-                      final navigator = Navigator.of(context);
-                      navigator.pop();
-                      if (FirebaseHelper().isAnonymous) {
-                        navigator.push(
-                          MaterialPageRoute(
-                            builder: (context) => const AuthScreen(),
-                          ),
-                        );
-                      } else {
-                        await FirebaseHelper().signOut();
-                        if (!mounted) return;
-                        navigator.pushAndRemoveUntil(
-                          MaterialPageRoute(
-                            builder: (context) => const AuthScreen(),
-                          ),
-                          (route) => false,
-                        );
-                      }
-                    },
-                  ),
                 ],
               ),
             ),
 
-            const Divider(color: AppColors.surfaceCard, height: 1),
-
-            // Footer
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(
-                child: Text(
-                  'v1.0.0 • LastPawn Engine',
+            // Settings Tile at Bottom of Drawer
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                leading: const Icon(
+                  Icons.settings,
+                  color: AppColors.gold,
+                  size: 20,
+                ),
+                title: const Text(
+                  'Settings',
+                  style: TextStyle(
+                    color: AppColors.ivory,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Preferences & Account',
                   style: TextStyle(color: AppColors.ivoryMuted, fontSize: 11),
                 ),
+                onTap: () {
+                  debugPrint('[DEV CLICK] Side Menu: Settings clicked');
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const SettingsScreen(),
+                    ),
+                  );
+                },
               ),
             ),
           ],

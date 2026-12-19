@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/providers/navigation_state_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../dashboard/widgets/game_setup_modal.dart';
 import 'widgets/bot_card_widget.dart';
@@ -236,7 +237,11 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
   }
 
   void _onBotSelected(Map<String, dynamic> bot) {
-    GameSetupModal.show(context, GameModeType.bot, initialBotId: bot['id']);
+    if (widget.isEmbedded) {
+      NavigationStateProvider().selectBotForGame(bot['id']);
+    } else {
+      GameSetupModal.show(context, GameModeType.bot, initialBotId: bot['id']);
+    }
   }
 
   Color _getLeagueColor(String league) {

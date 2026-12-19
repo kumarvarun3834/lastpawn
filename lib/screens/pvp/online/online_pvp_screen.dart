@@ -6,12 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/engine/chess_board.dart';
 import '../../../../core/engine/models/board_square.dart';
 import '../../../../core/engine/models/chess_move.dart';
+import '../../../../core/engine/models/game_status.dart';
 import '../../../../core/engine/models/piece.dart';
 import '../../../../core/services/pvp_socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../local/widgets/chess_board_widget.dart';
+import '../../../../core/widgets/game_view_template_widget.dart';
 import '../local/widgets/pawn_promotion_dialog.dart';
-import '../local/widgets/player_header_widget.dart';
 
 class OnlinePvPScreen extends StatefulWidget {
   final int initialTimeSeconds;
@@ -52,6 +52,8 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   late int blackTimeSeconds;
   Timer? gameTimer;
   bool isGameActive = false;
+  int _viewingMoveIndex = -1;
+  bool _hideGameOverOverlay = false;
 
   final List<StreamSubscription> _subscriptions = [];
 
@@ -173,6 +175,52 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
     _joinCodeController.dispose();
     _nameController.dispose();
     super.dispose();
+  }
+
+  void _onStepBack() {
+    if (board.moveHistory.isEmpty) return;
+    setState(() {
+      if (_viewingMoveIndex == -1) {
+        _viewingMoveIndex = board.moveHistory.length - 2;
+      } else if (_viewingMoveIndex > 0) {
+        _viewingMoveIndex--;
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
+  }
+
+  void _onStepForward() {
+    if (_viewingMoveIndex == -1) return;
+    setState(() {
+      if (_viewingMoveIndex < board.moveHistory.length - 1) {
+        _viewingMoveIndex++;
+      } else {
+        _viewingMoveIndex = -1;
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
+  }
+
+  void _onJumpToLive() {
+    setState(() {
+      _viewingMoveIndex = -1;
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
+  }
+
+  void _onSelectMoveIndex(int index) {
+    setState(() {
+      if (index >= board.moveHistory.length - 1) {
+        _viewingMoveIndex = -1;
+      } else {
+        _viewingMoveIndex = index;
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
   }
 
   void _onSquareTapped(BoardSquare square) async {
@@ -510,8 +558,61 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       );
     }
 
-    final isMyTurn = (board.currentTurn == myColor);
-    final isFlipped = (myColor == PieceColor.black);
+    final bool isFlipped = (myColor == PieceColor.black);
+    final GameStatus status = board.getGameStatus();
+    final bool isGameOver = !isGameActive || status != GameStatus.active;
+    final bool opponentWon =
+        status == GameStatus.checkmate && board.currentTurn == myColor;
+    final bool playerWon =
+        status == GameStatus.checkmate && board.currentTurn != myColor;
+
+    final activeBoard = _viewingMoveIndex == -1
+        ? board
+        : board.getBoardAtMoveIndex(_viewingMoveIndex);
+
+    final gameTemplate = GameViewTemplateWidget(
+      board: board,
+      selectedSquare: selectedSquare,
+      legalMovesForSelected: legalMovesForSelected,
+      isFlipped: isFlipped,
+      activeMoveIndex: _viewingMoveIndex,
+      topPlayerName: opponentName,
+      bottomPlayerName: 'You',
+      topTimeSeconds: isFlipped ? whiteTimeSeconds : blackTimeSeconds,
+      bottomTimeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
+      topIsActive:
+          activeBoard.currentTurn ==
+          (isFlipped ? PieceColor.white : PieceColor.black),
+      bottomIsActive:
+          activeBoard.currentTurn ==
+          (isFlipped ? PieceColor.black : PieceColor.white),
+      topCapturedPieces: isFlipped
+          ? activeBoard.capturedWhitePieces
+          : activeBoard.capturedBlackPieces,
+      bottomCapturedPieces: isFlipped
+          ? activeBoard.capturedBlackPieces
+          : activeBoard.capturedWhitePieces,
+      topIsWinner: opponentWon,
+      topIsLoser: playerWon,
+      bottomIsWinner: playerWon,
+      bottomIsLoser: opponentWon,
+      isGameOver: isGameOver,
+      gameOverTitle: playerWon
+          ? 'VICTORY! YOU WON 🎉'
+          : (opponentWon ? 'DEFEAT! OPPONENT WON 🏆' : 'GAME OVER: DRAW 🤝'),
+      hideGameOverOverlay: _hideGameOverOverlay,
+      onSquareTapped: _onSquareTapped,
+      onSelectMove: _onSelectMoveIndex,
+      onStepBack: _onStepBack,
+      onStepForward: _onStepForward,
+      onJumpToLive: _onJumpToLive,
+      onResetBoard: () => Navigator.pop(context),
+      onToggleGameOverOverlay: () {
+        setState(() {
+          _hideGameOverOverlay = !_hideGameOverOverlay;
+        });
+      },
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -536,127 +637,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWideScreen = constraints.maxWidth >= 800;
-
-            final opponentHeader = PlayerHeaderWidget(
-              color: isFlipped ? PieceColor.white : PieceColor.black,
-              timeSeconds: isFlipped ? whiteTimeSeconds : blackTimeSeconds,
-              isActive: isFlipped
-                  ? (board.currentTurn == PieceColor.white)
-                  : (board.currentTurn == PieceColor.black),
-              capturedPieces: isFlipped
-                  ? board.capturedWhitePieces
-                  : board.capturedBlackPieces,
-            );
-
-            final playerHeader = PlayerHeaderWidget(
-              color: isFlipped ? PieceColor.black : PieceColor.white,
-              timeSeconds: isFlipped ? blackTimeSeconds : whiteTimeSeconds,
-              isActive: isFlipped
-                  ? (board.currentTurn == PieceColor.black)
-                  : (board.currentTurn == PieceColor.white),
-              capturedPieces: isFlipped
-                  ? board.capturedBlackPieces
-                  : board.capturedWhitePieces,
-            );
-
-            final turnBanner = Container(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-              color: isMyTurn
-                  ? AppColors.gold.withAlpha(30)
-                  : AppColors.surfaceDark,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    isMyTurn ? Icons.play_arrow : Icons.hourglass_top,
-                    color: isMyTurn ? AppColors.gold : AppColors.ivoryMuted,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isMyTurn ? 'YOUR TURN' : "OPPONENT'S TURN",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isMyTurn ? AppColors.gold : AppColors.ivoryMuted,
-                    ),
-                  ),
-                ],
-              ),
-            );
-
-            final boardWidget = ChessBoardWidget(
-              board: board,
-              selectedSquare: selectedSquare,
-              legalMovesForSelected: legalMovesForSelected,
-              isFlipped: isFlipped,
-              inCheck: board.isInCheck(board.currentTurn),
-              onSquareTapped: _onSquareTapped,
-            );
-
-            if (isWideScreen) {
-              return Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 540),
-                          child: boardWidget,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(
-                    thickness: 1,
-                    width: 1,
-                    color: AppColors.surfaceCard,
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          opponentHeader,
-                          const SizedBox(height: 12),
-                          turnBanner,
-                          const SizedBox(height: 12),
-                          playerHeader,
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            return Column(
-              children: [
-                opponentHeader,
-                Expanded(
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: 1.0,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: boardWidget,
-                      ),
-                    ),
-                  ),
-                ),
-                turnBanner,
-                playerHeader,
-              ],
-            );
-          },
-        ),
-      ),
+      body: SafeArea(child: gameTemplate),
     );
   }
 }

@@ -9,10 +9,8 @@ import '../../core/engine/models/game_status.dart';
 import '../../core/engine/models/piece.dart';
 import '../../core/services/chess_api_service.dart';
 import '../../core/theme/app_colors.dart';
-import '../pvp/local/widgets/chess_board_widget.dart';
-import '../pvp/local/widgets/move_history_strip.dart';
+import '../../core/widgets/game_view_template_widget.dart';
 import '../pvp/local/widgets/pawn_promotion_dialog.dart';
-import '../pvp/local/widgets/player_header_widget.dart';
 
 class BotScreen extends StatefulWidget {
   final int initialTimeSeconds;
@@ -46,6 +44,8 @@ class _BotScreenState extends State<BotScreen> {
   late int playerTimeSeconds;
   late int botTimeSeconds;
   Timer? gameTimer;
+  int _viewingMoveIndex = -1;
+  bool _hideGameOverOverlay = false;
 
   @override
   void initState() {
@@ -84,6 +84,69 @@ class _BotScreenState extends State<BotScreen> {
   void dispose() {
     gameTimer?.cancel();
     super.dispose();
+  }
+
+  void _resetGame() {
+    setState(() {
+      board.reset();
+      selectedSquare = null;
+      legalMovesForSelected = [];
+      playerTimeSeconds = widget.initialTimeSeconds;
+      botTimeSeconds = widget.initialTimeSeconds;
+      isGameActive = true;
+      _viewingMoveIndex = -1;
+      _hideGameOverOverlay = false;
+    });
+    _startTimer();
+    if (playerColor == PieceColor.black) {
+      _triggerBotMove();
+    }
+  }
+
+  void _onStepBack() {
+    if (board.moveHistory.isEmpty) return;
+    setState(() {
+      if (_viewingMoveIndex == -1) {
+        _viewingMoveIndex = board.moveHistory.length - 2;
+      } else if (_viewingMoveIndex > 0) {
+        _viewingMoveIndex--;
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
+  }
+
+  void _onStepForward() {
+    if (_viewingMoveIndex == -1) return;
+    setState(() {
+      if (_viewingMoveIndex < board.moveHistory.length - 1) {
+        _viewingMoveIndex++;
+      } else {
+        _viewingMoveIndex = -1;
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
+  }
+
+  void _onJumpToLive() {
+    setState(() {
+      _viewingMoveIndex = -1;
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
+  }
+
+  void _onSelectMoveIndex(int index) {
+    setState(() {
+      if (index >= board.moveHistory.length - 1) {
+        _viewingMoveIndex = -1;
+      } else {
+        _viewingMoveIndex = index;
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+    });
   }
 
   void _onSquareTapped(BoardSquare square) async {
@@ -239,13 +302,69 @@ class _BotScreenState extends State<BotScreen> {
         : PieceColor.white;
     final bool isFlipped = playerColor == PieceColor.black;
 
+    final GameStatus status = board.getGameStatus();
+    final bool isGameOver = !isGameActive || status != GameStatus.active;
+    final bool botWon =
+        status == GameStatus.checkmate && board.currentTurn == playerColor;
+    final bool playerWon =
+        status == GameStatus.checkmate && board.currentTurn == botColor;
+    final String botNameLabel = widget.botId != null
+        ? widget.botId!.toUpperCase()
+        : 'BOT';
+
+    final activeBoard = _viewingMoveIndex == -1
+        ? board
+        : board.getBoardAtMoveIndex(_viewingMoveIndex);
+
+    final gameTemplate = GameViewTemplateWidget(
+      board: board,
+      selectedSquare: selectedSquare,
+      legalMovesForSelected: legalMovesForSelected,
+      isFlipped: isFlipped,
+      activeMoveIndex: _viewingMoveIndex,
+      topPlayerName: isFlipped ? 'Player' : '$botNameLabel BOT',
+      bottomPlayerName: isFlipped ? '$botNameLabel BOT' : 'Player',
+      topTimeSeconds: isFlipped ? playerTimeSeconds : botTimeSeconds,
+      bottomTimeSeconds: isFlipped ? botTimeSeconds : playerTimeSeconds,
+      topIsActive:
+          activeBoard.currentTurn == (isFlipped ? playerColor : botColor),
+      bottomIsActive:
+          activeBoard.currentTurn == (isFlipped ? botColor : playerColor),
+      topCapturedPieces: isFlipped
+          ? activeBoard.capturedBlackPieces
+          : activeBoard.capturedWhitePieces,
+      bottomCapturedPieces: isFlipped
+          ? activeBoard.capturedWhitePieces
+          : activeBoard.capturedBlackPieces,
+      topIsWinner: isFlipped ? playerWon : botWon,
+      topIsLoser: isFlipped ? botWon : playerWon,
+      bottomIsWinner: isFlipped ? botWon : playerWon,
+      bottomIsLoser: isFlipped ? playerWon : botWon,
+      isGameOver: isGameOver,
+      gameOverTitle: playerWon
+          ? 'VICTORY! YOU CHECKMATED $botNameLabel 🎉'
+          : (botWon
+                ? 'DEFEAT! $botNameLabel CHECKMATED YOU 🏆'
+                : 'GAME OVER: DRAW 🤝'),
+      hideGameOverOverlay: _hideGameOverOverlay,
+      onSquareTapped: _onSquareTapped,
+      onSelectMove: _onSelectMoveIndex,
+      onStepBack: _onStepBack,
+      onStepForward: _onStepForward,
+      onJumpToLive: _onJumpToLive,
+      onResetBoard: _resetGame,
+      onToggleGameOverOverlay: () {
+        setState(() {
+          _hideGameOverOverlay = !_hideGameOverOverlay;
+        });
+      },
+    );
+
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 44,
         title: Text(
-          widget.botId != null
-              ? 'VS ${widget.botId!.toUpperCase()} BOT'
-              : 'VS STOCKFISH BOT',
+          'VS $botNameLabel BOT',
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
@@ -255,172 +374,8 @@ class _BotScreenState extends State<BotScreen> {
         ),
         backgroundColor: AppColors.surfaceDark,
         iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
-        actions: [
-          DropdownButton<String>(
-            value: difficulty,
-            dropdownColor: AppColors.surfaceCard,
-            underline: const SizedBox(),
-            icon: const Icon(Icons.tune, color: AppColors.gold),
-            items: const [
-              DropdownMenuItem(
-                value: 'easy',
-                child: Text(
-                  'EASY (800)',
-                  style: TextStyle(color: AppColors.gold),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'medium',
-                child: Text(
-                  'MEDIUM (1400)',
-                  style: TextStyle(color: AppColors.gold),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'hard',
-                child: Text(
-                  'HARD (2000)',
-                  style: TextStyle(color: AppColors.gold),
-                ),
-              ),
-              DropdownMenuItem(
-                value: 'grandmaster',
-                child: Text(
-                  'GM (2800+)',
-                  style: TextStyle(color: AppColors.gold),
-                ),
-              ),
-            ],
-            onChanged: (val) {
-              if (val != null) setState(() => difficulty = val);
-            },
-          ),
-          const SizedBox(width: 12),
-        ],
       ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWideScreen = constraints.maxWidth >= 800;
-
-            final botHeader = PlayerHeaderWidget(
-              color: botColor,
-              timeSeconds: botTimeSeconds,
-              isActive: board.currentTurn == botColor,
-              capturedPieces: botColor == PieceColor.white
-                  ? board.capturedWhitePieces
-                  : board.capturedBlackPieces,
-            );
-
-            final playerHeader = PlayerHeaderWidget(
-              color: playerColor,
-              timeSeconds: playerTimeSeconds,
-              isActive: board.currentTurn == playerColor,
-              capturedPieces: playerColor == PieceColor.white
-                  ? board.capturedWhitePieces
-                  : board.capturedBlackPieces,
-            );
-
-            final boardWidget = Stack(
-              children: [
-                ChessBoardWidget(
-                  board: board,
-                  selectedSquare: selectedSquare,
-                  legalMovesForSelected: legalMovesForSelected,
-                  isFlipped: isFlipped,
-                  inCheck: board.isInCheck(board.currentTurn),
-                  onSquareTapped: _onSquareTapped,
-                ),
-                if (isThinking)
-                  Container(
-                    color: Colors.black45,
-                    child: const Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(color: AppColors.gold),
-                          SizedBox(height: 12),
-                          Text(
-                            'Stockfish is calculating...',
-                            style: TextStyle(
-                              color: AppColors.gold,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            );
-
-            if (isWideScreen) {
-              return Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 540),
-                          child: boardWidget,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(
-                    thickness: 1,
-                    width: 1,
-                    color: AppColors.surfaceCard,
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          botHeader,
-                          const SizedBox(height: 16),
-                          playerHeader,
-                          const SizedBox(height: 16),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              child: MoveHistoryStrip(
-                                moveHistory: board.moveHistory,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            return Column(
-              children: [
-                botHeader,
-                Expanded(
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: 1.0,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: boardWidget,
-                      ),
-                    ),
-                  ),
-                ),
-                playerHeader,
-                MoveHistoryStrip(moveHistory: board.moveHistory),
-              ],
-            );
-          },
-        ),
-      ),
+      body: SafeArea(child: gameTemplate),
     );
   }
 }
