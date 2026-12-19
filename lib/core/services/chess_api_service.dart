@@ -39,14 +39,18 @@ class ChessApiService {
   Future<Map<String, dynamic>> getBotMove({
     required String fen,
     String difficulty = 'medium',
+    String? botId,
     int timeLimitMs = 500,
   }) async {
     final url = '${ApiConfig.httpBaseUrl}${ApiConfig.botMoveEndpoint}';
-    final payload = {
+    final payload = <String, dynamic>{
       'fen': fen,
       'difficulty': difficulty,
       'timeLimitMs': timeLimitMs,
     };
+    if (botId != null && botId.isNotEmpty) {
+      payload['botId'] = botId;
+    }
     debugPrint('[API REQUEST] POST $url -> ${jsonEncode(payload)}');
 
     try {

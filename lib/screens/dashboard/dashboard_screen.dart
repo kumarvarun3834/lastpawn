@@ -8,6 +8,7 @@ import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
+import '../bot/bot_roster_screen.dart';
 import '../pvp/local/widgets/chess_board_widget.dart';
 import '../pvp/online/online_pvp_screen.dart';
 import 'widgets/color_selection_animation_dialog.dart';
@@ -371,14 +372,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildGameModes(BuildContext context) {
     var playVsBot = GameModeCard(
       title: 'Play Computer',
-      subtitle: 'Stockfish engine',
+      subtitle: '28 Character Bots (10-2800+ Elo)',
       icon: Icons.smart_toy_outlined,
       layout: GameModeCardLayout.standard,
       onTap: () {
         if (FirebaseHelper().isAnonymous) {
           AuthPromptDialog.show(context, 'Stockfish AI Computer');
         } else {
-          GameSetupModal.show(context, GameModeType.bot);
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const BotRosterScreen()),
+          );
         }
       },
     );

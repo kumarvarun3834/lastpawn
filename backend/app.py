@@ -49,12 +49,13 @@ def bot_move_endpoint():
     data = request.get_json() or {}
     fen = data.get('fen')
     difficulty = data.get('difficulty', 'medium')
-    time_limit_ms = data.get('timeLimitMs', 500)
+    bot_id = data.get('botId') or data.get('bot_id')
+    time_limit_ms = data.get('timeLimitMs', 800)
 
     if not fen:
         return jsonify({"error": "MISSING_FEN", "message": "Parameter 'fen' is required."}), 400
 
-    result = calculate_bot_move(fen, difficulty, time_limit_ms)
+    result = calculate_bot_move(fen=fen, difficulty=difficulty, bot_id=bot_id, time_limit_ms=time_limit_ms)
     return jsonify(result)
 
 @app.route('/api/v1/analyze', methods=['POST'])

@@ -17,12 +17,14 @@ import '../pvp/local/widgets/player_header_widget.dart';
 class BotScreen extends StatefulWidget {
   final int initialTimeSeconds;
   final String difficulty;
+  final String? botId;
   final PieceColor playerColor;
 
   const BotScreen({
     super.key,
     this.initialTimeSeconds = 600,
     this.difficulty = 'medium',
+    this.botId,
     this.playerColor = PieceColor.white,
   });
 
@@ -153,6 +155,7 @@ class _BotScreenState extends State<BotScreen> {
     final result = await _apiService.getBotMove(
       fen: currentFen,
       difficulty: difficulty,
+      botId: widget.botId,
     );
 
     if (!mounted) return;
@@ -234,9 +237,11 @@ class _BotScreenState extends State<BotScreen> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 44,
-        title: const Text(
-          'VS STOCKFISH BOT',
-          style: TextStyle(
+        title: Text(
+          widget.botId != null
+              ? 'VS ${widget.botId!.toUpperCase()} BOT'
+              : 'VS STOCKFISH BOT',
+          style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
             color: AppColors.gold,

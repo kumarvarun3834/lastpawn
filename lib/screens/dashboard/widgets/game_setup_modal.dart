@@ -14,15 +14,21 @@ enum SideOption { white, random, black }
 
 class GameSetupModal extends StatefulWidget {
   final GameModeType mode;
+  final String? initialBotId;
 
-  const GameSetupModal({super.key, required this.mode});
+  const GameSetupModal({super.key, required this.mode, this.initialBotId});
 
-  static void show(BuildContext context, GameModeType mode) {
+  static void show(
+    BuildContext context,
+    GameModeType mode, {
+    String? initialBotId,
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => GameSetupModal(mode: mode),
+      builder: (context) =>
+          GameSetupModal(mode: mode, initialBotId: initialBotId),
     );
   }
 
@@ -86,6 +92,7 @@ class _GameSetupModalState extends State<GameSetupModal> {
             builder: (context) => BotScreen(
               initialTimeSeconds: timeSeconds,
               difficulty: _botDifficulty,
+              botId: widget.initialBotId,
               playerColor: resolvedColor,
             ),
           ),
