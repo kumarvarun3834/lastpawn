@@ -97,80 +97,81 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: isLive ? AppColors.surfaceDark : AppColors.gold,
-          width: isLive ? 1 : 1.5,
+          width: 1.5,
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Top Row: Horizontal Scrolling Moves List
-          if (widget.moveHistory.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                'No moves played yet. Start playing!',
-                style: TextStyle(
-                  color: AppColors.ivoryMuted,
-                  fontSize: 11,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            )
-          else
-            SizedBox(
-              height: 28,
-              child: ListView.builder(
-                controller: _scrollController,
-                scrollDirection: Axis.horizontal,
-                itemCount: widget.moveHistory.length,
-                itemBuilder: (context, index) {
-                  final move = widget.moveHistory[index];
-                  final isSelected =
-                      widget.activeMoveIndex == index ||
-                      (isLive && index == widget.moveHistory.length - 1);
-                  final isWhite = move.piece.color == PieceColor.white;
-                  final stepNumber = index + 1; // 1, 2, 3, 4, 5...
-
-                  final cardBgColor = isSelected
-                      ? AppColors.gold
-                      : (isWhite ? AppColors.ivory : AppColors.surfaceDark);
-
-                  final cardTextColor = isSelected
-                      ? AppColors.backgroundDark
-                      : (isWhite ? Colors.black : AppColors.gold);
-
-                  final cardBorderColor = isSelected
-                      ? AppColors.gold
-                      : (isWhite ? AppColors.ivory : AppColors.surfaceCard);
-
-                  return GestureDetector(
-                    onTap: () => widget.onSelectMove(index),
-                    child: Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cardBgColor,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: cardBorderColor, width: 1),
-                      ),
-                      child: Text(
-                        '$stepNumber. ${move.san}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: isSelected
-                              ? FontWeight.bold
-                              : FontWeight.w600,
-                          color: cardTextColor,
-                        ),
+          // Top Row: Fixed 28px Reserved Space Horizontal Scrolling Moves List
+          SizedBox(
+            height: 28,
+            child: widget.moveHistory.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No moves played yet. Start playing!',
+                      style: TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 11,
+                        fontStyle: FontStyle.italic,
                       ),
                     ),
-                  );
-                },
-              ),
-            ),
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    scrollDirection: Axis.horizontal,
+                    itemCount: widget.moveHistory.length,
+                    itemBuilder: (context, index) {
+                      final move = widget.moveHistory[index];
+                      final isSelected =
+                          widget.activeMoveIndex == index ||
+                          (isLive && index == widget.moveHistory.length - 1);
+                      final isWhite = move.piece.color == PieceColor.white;
+                      final stepNumber = index + 1; // 1, 2, 3, 4, 5...
+
+                      final cardBgColor = isSelected
+                          ? AppColors.gold
+                          : (isWhite ? AppColors.ivory : AppColors.surfaceDark);
+
+                      final cardTextColor = isSelected
+                          ? AppColors.backgroundDark
+                          : (isWhite ? Colors.black : AppColors.gold);
+
+                      final cardBorderColor = isSelected
+                          ? AppColors.gold
+                          : (isWhite ? AppColors.ivory : AppColors.surfaceCard);
+
+                      return GestureDetector(
+                        onTap: () => widget.onSelectMove(index),
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cardBgColor,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: cardBorderColor,
+                              width: 1,
+                            ),
+                          ),
+                          child: Text(
+                            '$stepNumber. ${move.san}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.w600,
+                              color: cardTextColor,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
 
           const SizedBox(height: 6),
 

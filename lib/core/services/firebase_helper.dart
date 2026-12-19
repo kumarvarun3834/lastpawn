@@ -72,20 +72,37 @@ class FirebaseHelper {
     await _auth.signOut();
   }
 
-  /// Sign in with Google Account (supports Web via Popup & Native via GoogleSignIn)
+  /// Sign in with Google Account (supports Web via Popup & Redirect Fallback)
   Future<String?> signInWithGoogle() async {
     try {
       if (kIsWeb) {
         final GoogleAuthProvider googleProvider = GoogleAuthProvider();
-        final userCredential = await _auth.signInWithPopup(googleProvider);
-        final user = userCredential.user;
-        if (user != null) {
-          await _initializeProfileAndStatsIfNew(user.uid);
-          if (user.displayName != null && user.displayName!.isNotEmpty) {
-            await updateUserProfile(uid: user.uid, name: user.displayName);
+        try {
+          final userCredential = await _auth.signInWithPopup(googleProvider);
+          final user = userCredential.user;
+          if (user != null) {
+            await _initializeProfileAndStatsIfNew(user.uid);
+            if (user.displayName != null && user.displayName!.isNotEmpty) {
+              await updateUserProfile(uid: user.uid, name: user.displayName);
+            }
           }
+          return null; // Success
+        } on FirebaseAuthException catch (e) {
+          debugPrint(
+            '[FirebaseHelper] Web Popup Auth Exception: ${e.code} - ${e.message}',
+          );
+          if (e.code == 'popup-closed-by-user' ||
+              e.code == 'popup-blocked' ||
+              e.code == 'unauthorized-domain') {
+            try {
+              await _auth.signInWithRedirect(googleProvider);
+              return null;
+            } catch (redErr) {
+              debugPrint('[FirebaseHelper] Redirect Auth Error: $redErr');
+            }
+          }
+          return e.message ?? 'Google Sign-In failed';
         }
-        return null; // Success
       }
 
       final GoogleSignIn googleSignIn = GoogleSignIn();
