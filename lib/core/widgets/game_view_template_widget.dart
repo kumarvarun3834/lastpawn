@@ -40,6 +40,7 @@ class GameViewTemplateWidget extends StatelessWidget {
   final VoidCallback onJumpToLive;
   final VoidCallback onResetBoard;
   final VoidCallback? onToggleGameOverOverlay;
+  final VoidCallback? onBackToHome;
 
   const GameViewTemplateWidget({
     super.key,
@@ -70,6 +71,7 @@ class GameViewTemplateWidget extends StatelessWidget {
     required this.onJumpToLive,
     required this.onResetBoard,
     this.onToggleGameOverOverlay,
+    this.onBackToHome,
   });
 
   @override
@@ -186,6 +188,22 @@ class GameViewTemplateWidget extends StatelessWidget {
                               ),
                               onPressed: onResetBoard,
                             ),
+                            if (onBackToHome != null)
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.gold,
+                                  side: const BorderSide(color: AppColors.gold),
+                                ),
+                                icon: const Icon(Icons.home_outlined, size: 16),
+                                label: const Text(
+                                  'Back to Home',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                onPressed: onBackToHome,
+                              ),
                           ],
                         ),
                       ],
@@ -206,6 +224,7 @@ class GameViewTemplateWidget extends StatelessWidget {
             onResetBoard: onResetBoard,
             isGameOver: isGameOver,
             onShowResult: onToggleGameOverOverlay,
+            onBackToHome: onBackToHome,
           ),
 
           // Bottom Player Bar

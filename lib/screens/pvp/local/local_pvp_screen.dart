@@ -396,6 +396,7 @@ class _LocalPvPScreenState extends State<LocalPvPScreen> {
           _hideGameOverOverlay = !_hideGameOverOverlay;
         });
       },
+      onBackToHome: () => Navigator.of(context).popUntil((r) => r.isFirst),
     );
 
     return Scaffold(

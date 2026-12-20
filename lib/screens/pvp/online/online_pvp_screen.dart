@@ -663,6 +663,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           _hideGameOverOverlay = !_hideGameOverOverlay;
         });
       },
+      onBackToHome: () => Navigator.of(context).popUntil((r) => r.isFirst),
     );
 
     return Scaffold(

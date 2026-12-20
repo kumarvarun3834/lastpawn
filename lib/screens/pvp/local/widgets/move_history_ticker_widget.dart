@@ -14,6 +14,7 @@ class MoveHistoryTickerWidget extends StatefulWidget {
   final VoidCallback onResetBoard;
   final bool isGameOver;
   final VoidCallback? onShowResult;
+  final VoidCallback? onBackToHome;
 
   const MoveHistoryTickerWidget({
     super.key,
@@ -26,6 +27,7 @@ class MoveHistoryTickerWidget extends StatefulWidget {
     required this.onResetBoard,
     this.isGameOver = false,
     this.onShowResult,
+    this.onBackToHome,
   });
 
   @override
@@ -285,6 +287,18 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                 tooltip: 'Reset Board',
                 onPressed: widget.onResetBoard,
               ),
+              if (widget.onBackToHome != null)
+                IconButton(
+                  iconSize: 16,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 28,
+                    minHeight: 28,
+                  ),
+                  icon: const Icon(Icons.home_outlined, color: AppColors.gold),
+                  tooltip: 'Back to Home',
+                  onPressed: widget.onBackToHome,
+                ),
             ],
           ),
         ],

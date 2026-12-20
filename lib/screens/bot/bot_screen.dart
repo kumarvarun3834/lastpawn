@@ -319,6 +319,7 @@ class _BotScreenState extends State<BotScreen> {
           _hideGameOverOverlay = !_hideGameOverOverlay;
         });
       },
+      onBackToHome: () => Navigator.of(context).popUntil((r) => r.isFirst),
     );
 
     return Scaffold(

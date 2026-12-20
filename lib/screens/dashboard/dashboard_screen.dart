@@ -517,6 +517,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           _hideGameOverOverlay = !_hideGameOverOverlay;
                         });
                       },
+                      onBackToHome: isMatch
+                          ? () {
+                              navProvider.endMatch();
+                              _resetPreviewBoard();
+                            }
+                          : null,
                     ),
                   ),
                   const VerticalDivider(
