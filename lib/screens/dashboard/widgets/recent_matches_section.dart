@@ -1,63 +1,56 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/recent_matches_stream.dart';
 
 class RecentMatchesSection extends StatelessWidget {
-  const RecentMatchesSection({super.key});
+  final bool showHeader;
+
+  const RecentMatchesSection({super.key, this.showHeader = true});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'RECENT MATCHES',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppColors.gold,
-            letterSpacing: 1.5,
+        if (showHeader) ...[
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'RECENT MATCHES',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              Text(
+                'Last 10',
+                style: TextStyle(fontSize: 11, color: AppColors.ivoryMuted),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 12),
-        _buildMatchItem(
-          context,
-          'Stockfish Lvl 5',
-          'Bot',
-          'Draw',
-          '2 hours ago',
-          AppColors.warning,
-        ),
-        const SizedBox(height: 8),
-        _buildMatchItem(
-          context,
-          'Player_849',
-          'Online',
-          'Won',
-          'Yesterday',
-          AppColors.success,
-        ),
-        const SizedBox(height: 8),
-        _buildMatchItem(
-          context,
-          'Local Player',
-          'Pass & Play',
-          'Lost',
-          '2 days ago',
-          AppColors.error,
+          const SizedBox(height: 12),
+        ],
+        RecentMatchesStream(
+          builder: (context, matches) {
+            return Column(
+              children: [
+                for (int i = 0; i < matches.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _buildMatchItem(context, matches[i]),
+                ],
+              ],
+            );
+          },
         ),
       ],
     );
   }
 
-  Widget _buildMatchItem(
-    BuildContext context,
-    String opponent,
-    String type,
-    String result,
-    String time,
-    Color resultColor,
-  ) {
+  Widget _buildMatchItem(BuildContext context, FormattedMatchSummary match) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -70,7 +63,7 @@ class RecentMatchesSection extends StatelessWidget {
             radius: 16,
             backgroundColor: AppColors.surfaceDark,
             child: Icon(
-              type == 'Bot' ? Icons.smart_toy : Icons.person,
+              match.matchType == 'Bot' ? Icons.smart_toy : Icons.person,
               color: AppColors.ivoryMuted,
               size: 18,
             ),
@@ -81,7 +74,8 @@ class RecentMatchesSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  opponent,
+                  match.opponent,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.ivory,
                     fontWeight: FontWeight.bold,
@@ -89,7 +83,8 @@ class RecentMatchesSection extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '\$type • \$time',
+                  '${match.matchType} • ${match.relativeTime}',
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.ivoryMuted,
                     fontSize: 12,
@@ -98,10 +93,11 @@ class RecentMatchesSection extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Text(
-            result,
+            match.shortResult,
             style: TextStyle(
-              color: resultColor,
+              color: match.resultColor,
               fontWeight: FontWeight.bold,
               fontSize: 14,
             ),

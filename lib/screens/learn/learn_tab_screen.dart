@@ -1,18 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/providers/navigation_state_provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../puzzles/puzzles_map_screen.dart';
 
 class LearnTabScreen extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
+  final bool isEmbedded;
 
-  const LearnTabScreen({super.key, this.onOpenDrawer});
+  const LearnTabScreen({super.key, this.onOpenDrawer, this.isEmbedded = false});
 
   @override
   Widget build(BuildContext context) {
     final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
-      appBar: isDesktop
+      appBar: (isDesktop || isEmbedded)
           ? null
           : AppBar(
               toolbarHeight: 44,
@@ -41,7 +44,8 @@ class LearnTabScreen extends StatelessWidget {
             final isWide = constraints.maxWidth >= 800;
             final contentWidth = isWide ? 1000.0 : constraints.maxWidth;
 
-            return Center(
+            return Align(
+              alignment: Alignment.topCenter,
               child: SizedBox(
                 width: contentWidth,
                 child: SingleChildScrollView(
@@ -145,11 +149,16 @@ class LearnTabScreen extends StatelessWidget {
                                 style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                               onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Daily Puzzle loading...'),
-                                  ),
-                                );
+                                if (isEmbedded) {
+                                  NavigationStateProvider().selectNavTab(6);
+                                } else {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const PuzzlesMapScreen(),
+                                    ),
+                                  );
+                                }
                               },
                             ),
                           ],

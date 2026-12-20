@@ -51,10 +51,16 @@ app.*.map.json
 **/google-services.json
 **/GoogleService-Info.plist
 **/firebase_options.dart
+**/*-firebase-adminsdk-*.json
+**/*service-account*.json
+**/*serviceAccount*.json
+**/firebase-credentials*.json
 *.keystore
 *.jks
 *.key
 *.pem
 .env
 .env.*
+!.env.example
+!backend/.env.example
 

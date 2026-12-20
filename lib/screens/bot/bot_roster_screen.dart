@@ -14,6 +14,15 @@ class BotRosterScreen extends StatefulWidget {
 
   const BotRosterScreen({super.key, this.isEmbedded = false, this.onClose});
 
+  /// Looks up a roster bot profile (name, elo, league, avatar) by [botId].
+  static Map<String, dynamic>? findBotById(String? botId) {
+    if (botId == null || botId.isEmpty) return null;
+    for (final bot in _BotRosterScreenState._allBots) {
+      if (bot['id'] == botId) return bot;
+    }
+    return null;
+  }
+
   @override
   State<BotRosterScreen> createState() => _BotRosterScreenState();
 }

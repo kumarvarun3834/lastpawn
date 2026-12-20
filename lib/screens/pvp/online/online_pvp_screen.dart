@@ -8,6 +8,7 @@ import '../../../../core/engine/models/board_square.dart';
 import '../../../../core/engine/models/chess_move.dart';
 import '../../../../core/engine/models/game_status.dart';
 import '../../../../core/engine/models/piece.dart';
+import '../../../../core/services/firebase_helper.dart';
 import '../../../../core/services/pvp_socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/game_view_template_widget.dart';
@@ -517,9 +518,16 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                         'CREATE ROOM CODE',
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
+                        final idToken = await FirebaseHelper().getIdToken();
+                        final minutes = widget.initialTimeSeconds ~/ 60;
+                        final tc = widget.initialTimeSeconds > 0
+                            ? '$minutes+0'
+                            : 'Untimed';
                         _socketService.createRoom(
                           displayName: _nameController.text.trim(),
+                          timeControl: tc,
+                          idToken: idToken,
                         );
                       },
                     ),
@@ -588,14 +596,16 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                         'JOIN ROOM',
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
                         final code = _joinCodeController.text
                             .trim()
                             .toUpperCase();
                         if (code.isNotEmpty) {
+                          final idToken = await FirebaseHelper().getIdToken();
                           _socketService.joinRoom(
                             roomCode: code,
                             displayName: _nameController.text.trim(),
+                            idToken: idToken,
                           );
                         }
                       },

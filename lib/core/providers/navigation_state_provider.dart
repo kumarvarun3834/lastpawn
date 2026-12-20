@@ -8,7 +8,9 @@ enum DashboardPanelRoute {
   botRoster,
   gameSetup,
   learn,
+  puzzles,
   stats,
+  recentMatches,
   profile,
   settings,
 }
@@ -30,6 +32,7 @@ class NavigationStateProvider extends ChangeNotifier {
   String? _activeMatchBotId;
   int _activeMatchTimeSeconds = 600;
   PieceColor _activeMatchPlayerColor = PieceColor.white;
+  int _matchStartCount = 0;
 
   DashboardPanelRoute get currentRoute => _currentRoute;
   GameModeType get selectedMode => _selectedMode;
@@ -41,6 +44,7 @@ class NavigationStateProvider extends ChangeNotifier {
   String? get activeMatchBotId => _activeMatchBotId;
   int get activeMatchTimeSeconds => _activeMatchTimeSeconds;
   PieceColor get activeMatchPlayerColor => _activeMatchPlayerColor;
+  int get matchStartCount => _matchStartCount;
 
   void startMatch({
     required GameModeType mode,
@@ -53,6 +57,7 @@ class NavigationStateProvider extends ChangeNotifier {
     _activeMatchTimeSeconds = timeSeconds;
     _activeMatchPlayerColor = playerColor;
     _isMatchRunning = true;
+    _matchStartCount++;
     _currentRoute = DashboardPanelRoute.home;
     notifyListeners();
   }
@@ -80,6 +85,12 @@ class NavigationStateProvider extends ChangeNotifier {
         break;
       case 4:
         _currentRoute = DashboardPanelRoute.settings;
+        break;
+      case 5:
+        _currentRoute = DashboardPanelRoute.recentMatches;
+        break;
+      case 6:
+        _currentRoute = DashboardPanelRoute.puzzles;
         break;
       default:
         _currentRoute = DashboardPanelRoute.home;

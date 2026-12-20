@@ -82,6 +82,7 @@ class ApiConfig {
   /// Implemented REST API Endpoint Paths (Flask + Stockfish Backend)
   static const String botMoveEndpoint = '/api/v1/bot/move';
   static const String analyzeEndpoint = '/api/v1/analyze';
+  static const String recordMatchEndpoint = '/api/v1/matches/record';
   static const String healthEndpoint = '/health';
 
   /// Planned REST API Endpoints (currently NOT implemented on Flask backend;

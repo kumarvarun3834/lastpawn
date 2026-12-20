@@ -152,18 +152,34 @@ class PvPSocketService {
     _socket!.connect();
   }
 
-  void createRoom({required String displayName, String timeControl = '10+0'}) {
-    _socket?.emit(ApiConfig.eventCreateRoom, {
+  void createRoom({
+    required String displayName,
+    String timeControl = '10+0',
+    String? idToken,
+  }) {
+    final payload = <String, dynamic>{
       'displayName': displayName,
       'timeControl': timeControl,
-    });
+    };
+    if (idToken != null && idToken.isNotEmpty) {
+      payload['idToken'] = idToken;
+    }
+    _socket?.emit(ApiConfig.eventCreateRoom, payload);
   }
 
-  void joinRoom({required String roomCode, required String displayName}) {
-    _socket?.emit(ApiConfig.eventJoinRoom, {
+  void joinRoom({
+    required String roomCode,
+    required String displayName,
+    String? idToken,
+  }) {
+    final payload = <String, dynamic>{
       'roomCode': roomCode,
       'displayName': displayName,
-    });
+    };
+    if (idToken != null && idToken.isNotEmpty) {
+      payload['idToken'] = idToken;
+    }
+    _socket?.emit(ApiConfig.eventJoinRoom, payload);
   }
 
   void sendMove({

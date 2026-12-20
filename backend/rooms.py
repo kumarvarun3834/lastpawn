@@ -6,12 +6,21 @@ from typing import Dict, Any, List, Optional, Tuple
 
 
 class GameRoom:
-    def __init__(self, room_id: str, host_sid: str, host_name: str = "Player 1", time_control: str = "10+0"):
+    def __init__(
+        self,
+        room_id: str,
+        host_sid: str,
+        host_name: str = "Player 1",
+        time_control: str = "10+0",
+        host_uid: Optional[str] = None,
+    ):
         self.room_id = room_id
         self.host_sid = host_sid
         self.host_name = host_name
+        self.host_uid: Optional[str] = host_uid
         self.guest_sid: Optional[str] = None
         self.guest_name: Optional[str] = None
+        self.guest_uid: Optional[str] = None
 
         self.time_control = time_control
         self.status = "LOBBY"  # LOBBY, ACTIVE, COMPLETED
@@ -24,17 +33,33 @@ class GameRoom:
         self.created_at = now
         self.last_activity = now
         self.moves_history: List[str] = []
+        self.persisted = False
 
-    def join_guest(self, guest_sid: str, guest_name: str = "Player 2") -> bool:
+    def join_guest(
+        self,
+        guest_sid: str,
+        guest_name: str = "Player 2",
+        guest_uid: Optional[str] = None,
+    ) -> bool:
         if self.status != "LOBBY" or self.guest_sid is not None:
             return False
 
         self.guest_sid = guest_sid
         self.guest_name = guest_name
+        self.guest_uid = guest_uid
         self.black_sid = guest_sid
         self.status = "ACTIVE"
         self.last_activity = time.time()
         return True
+
+    def to_pgn(self) -> str:
+        parts: List[str] = []
+        for idx, san in enumerate(self.moves_history):
+            if idx % 2 == 0:
+                parts.append(f"{(idx // 2) + 1}. {san}")
+            else:
+                parts.append(san)
+        return " ".join(parts)
 
     def make_move(self, sender_sid: str, san_or_uci: str) -> Dict[str, Any]:
         """Validates move, executes it on master board, and returns status payload."""
@@ -135,10 +160,16 @@ class RoomManager:
             if code not in self.rooms:
                 return code
 
-    def create_room(self, host_sid: str, host_name: str = "Player 1", time_control: str = "10+0") -> GameRoom:
+    def create_room(
+        self,
+        host_sid: str,
+        host_name: str = "Player 1",
+        time_control: str = "10+0",
+        host_uid: Optional[str] = None,
+    ) -> GameRoom:
         self.cleanup_stale_rooms()
         room_id = self.generate_room_code()
-        room = GameRoom(room_id, host_sid, host_name, time_control)
+        room = GameRoom(room_id, host_sid, host_name, time_control, host_uid=host_uid)
         self.rooms[room_id] = room
         return room
 
