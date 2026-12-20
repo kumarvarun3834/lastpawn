@@ -30,14 +30,21 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
   bool _loading = true;
   bool _didInitialScroll = false;
 
-  static const double _stepHeight = 112.0;
-  static const double _zoneTopPadding = 28.0;
-  static const double _zoneBottomPadding = 34.0;
-  static const double _nodeSize = 60.0;
+  // When embedded inside the right panel of a wide screen, default directly to
+  // showing the playable current puzzle so the right side stays live & interactive.
+  late bool _showMapInEmbedded;
+  late PuzzleStage _activeStage;
+
+  static const double _stepHeight = 108.0;
+  static const double _zoneTopPadding = 26.0;
+  static const double _zoneBottomPadding = 32.0;
+  static const double _nodeSize = 58.0;
 
   @override
   void initState() {
     super.initState();
+    _showMapInEmbedded = false;
+    _activeStage = getPuzzleStage(1);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -52,12 +59,19 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     super.dispose();
   }
 
-  Future<void> _loadProgress({bool scrollToCurrent = false}) async {
+  Future<void> _loadProgress({
+    bool scrollToCurrent = false,
+    bool updateActiveToHighest = true,
+  }) async {
     final loaded = await PuzzleProgressStore.loadStars();
     if (!mounted) return;
+    final highest = PuzzleProgressStore.highestUnlockedStage(loaded);
     setState(() {
       _stars = loaded;
       _loading = false;
+      if (updateActiveToHighest) {
+        _activeStage = getPuzzleStage(highest);
+      }
     });
     if (!_didInitialScroll || scrollToCurrent) {
       _didInitialScroll = true;
@@ -70,14 +84,16 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
   void _jumpToCurrentStage({bool animate = true}) {
     if (!_scrollController.hasClients) return;
     final current = PuzzleProgressStore.highestUnlockedStage(_stars);
-    // Stages are rendered top-to-bottom descending (18 at top, 1 at bottom).
+    final zoneCount = PuzzleProgressStore.visibleZoneCount(_stars);
+    final totalStagesVisible = zoneCount * stagesPerZone;
     final maxScroll = _scrollController.position.maxScrollExtent;
-    final ratioFromTop = 1.0 - ((current - 1) / (puzzleStages.length - 1));
+    final ratioFromTop =
+        1.0 - ((current - 1) / math.max(1, totalStagesVisible - 1));
     final target = (maxScroll * ratioFromTop).clamp(0.0, maxScroll);
     if (animate) {
       _scrollController.animateTo(
         target,
-        duration: const Duration(milliseconds: 480),
+        duration: const Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,
       );
     } else {
@@ -85,7 +101,7 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     }
   }
 
-  Future<void> _openStage(PuzzleStage stage) async {
+  Future<void> _openStage(PuzzleStage stage, {required bool inline}) async {
     final unlocked = PuzzleProgressStore.isStageUnlocked(
       stage.stageNumber,
       _stars,
@@ -93,10 +109,20 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     if (!unlocked) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          duration: const Duration(milliseconds: 1400),
-          content: Text('Clear Stage ${stage.stageNumber - 1} first!'),
+          duration: const Duration(milliseconds: 1200),
+          content: Text('Clear Stage ${stage.stageNumber - 1} first'),
         ),
       );
+      return;
+    }
+
+    if (inline) {
+      setState(() {
+        _activeStage = stage;
+        if (widget.isEmbedded) {
+          _showMapInEmbedded = false;
+        }
+      });
       return;
     }
 
@@ -104,7 +130,19 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
       context,
       MaterialPageRoute(builder: (_) => PuzzleSolverScreen(stage: stage)),
     );
-    await _loadProgress();
+    await _loadProgress(updateActiveToHighest: true);
+  }
+
+  void _handleProgressUpdated(Map<int, int> updatedStars) {
+    setState(() {
+      _stars = updatedStars;
+    });
+  }
+
+  void _handleStageChanged(PuzzleStage nextStage) {
+    setState(() {
+      _activeStage = nextStage;
+    });
   }
 
   Future<void> _confirmResetProgress() async {
@@ -113,11 +151,11 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surfaceDark,
         title: const Text(
-          'Reset Puzzle Progress?',
+          'Reset progress?',
           style: TextStyle(color: AppColors.gold, fontSize: 16),
         ),
         content: const Text(
-          'This clears all earned stars and locks stages back to Stage 1.',
+          'Clears earned stars and returns to Stage 1.',
           style: TextStyle(color: AppColors.ivoryMuted, fontSize: 13),
         ),
         actions: [
@@ -138,74 +176,65 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     );
     if (confirmed == true) {
       await PuzzleProgressStore.reset();
-      await _loadProgress(scrollToCurrent: true);
+      await _loadProgress(scrollToCurrent: true, updateActiveToHighest: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final totalStars = PuzzleProgressStore.totalStars(_stars);
-    final maxStars = PuzzleProgressStore.maxTotalStars();
     final highestUnlocked = PuzzleProgressStore.highestUnlockedStage(_stars);
     final completedCount = _stars.length;
 
-    final bodyContent = _loading
-        ? const Center(child: CircularProgressIndicator(color: AppColors.gold))
-        : Column(
-            children: [
-              _buildSummaryBar(
-                totalStars: totalStars,
-                maxStars: maxStars,
-                completedCount: completedCount,
-                highestUnlocked: highestUnlocked,
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final mapWidth = constraints.maxWidth.clamp(280.0, 560.0);
-                    return SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
-                      child: Center(
-                        child: SizedBox(
-                          width: mapWidth,
-                          child: Column(
-                            children: [
-                              // Crown Summit Banner at top
-                              _buildSummitBanner(
-                                completedCount == puzzleStages.length,
-                              ),
-                              const SizedBox(height: 16),
-                              // Render zones top-down (Zone 3 -> Zone 2 -> Zone 1)
-                              for (
-                                int z = puzzleZones.length - 1;
-                                z >= 0;
-                                z--
-                              ) ...[
-                                _buildZoneSection(
-                                  puzzleZones[z],
-                                  mapWidth,
-                                  highestUnlocked,
-                                ),
-                                if (z > 0) _buildZoneConnector(puzzleZones[z]),
-                              ],
-                              const SizedBox(height: 8),
-                              _buildStartMarker(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          );
-
-    if (widget.isEmbedded) {
-      return Container(color: AppColors.backgroundDark, child: bodyContent);
+    if (_loading) {
+      final loader = const Center(
+        child: CircularProgressIndicator(color: AppColors.gold),
+      );
+      if (widget.isEmbedded) {
+        return Container(color: AppColors.backgroundDark, child: loader);
+      }
+      return Scaffold(backgroundColor: AppColors.backgroundDark, body: loader);
     }
 
+    // Embedded mode (inside DashboardScreen right panel on wide screens >= 750px):
+    // Default directly to the current playable puzzle with a quick toggle to Stage Map.
+    if (widget.isEmbedded) {
+      return Container(
+        color: AppColors.backgroundDark,
+        child: Column(
+          children: [
+            _buildEmbeddedHeaderBar(
+              totalStars: totalStars,
+              highestUnlocked: highestUnlocked,
+            ),
+            Expanded(
+              child: _showMapInEmbedded
+                  ? _buildMapScrollArea(
+                      totalStars: totalStars,
+                      completedCount: completedCount,
+                      highestUnlocked: highestUnlocked,
+                      inlineSelect: true,
+                    )
+                  : PuzzleSolverPanel(
+                      stage: _activeStage,
+                      compact: true,
+                      onOpenMap: () {
+                        setState(() => _showMapInEmbedded = true);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          _jumpToCurrentStage(animate: false);
+                        });
+                      },
+                      onStageChanged: _handleStageChanged,
+                      onProgressUpdated: _handleProgressUpdated,
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Standalone screen: on wide screens (>= 820px), show Endless Map on the left
+    // and the Current Active Puzzle live on the right!
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
       appBar: AppBar(
@@ -225,7 +254,7 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                 onPressed: () => Navigator.pop(context),
               ),
         title: const Text(
-          'PUZZLE MAP',
+          'PUZZLES',
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.bold,
@@ -246,13 +275,271 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
             ),
         ],
       ),
-      body: SafeArea(child: bodyContent),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool showSideSolver = constraints.maxWidth >= 820;
+
+            if (showSideSolver) {
+              return Row(
+                children: [
+                  Expanded(
+                    flex: 1,
+                    child: _buildMapScrollArea(
+                      totalStars: totalStars,
+                      completedCount: completedCount,
+                      highestUnlocked: highestUnlocked,
+                      inlineSelect: true,
+                    ),
+                  ),
+                  const VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: AppColors.surfaceCard,
+                  ),
+                  Expanded(
+                    flex: 1,
+                    child: Container(
+                      color: AppColors.backgroundDark,
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            decoration: const BoxDecoration(
+                              color: AppColors.surfaceDark,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: AppColors.surfaceCard,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.extension_rounded,
+                                  color: AppColors.gold,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'CURRENT PUZZLE • STAGE ${_activeStage.stageNumber}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.gold,
+                                    letterSpacing: 1.1,
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (_activeStage.isEndless)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.gold.withAlpha(28),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.gold.withAlpha(110),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      '∞ ENDLESS',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.gold,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 500,
+                                ),
+                                child: PuzzleSolverPanel(
+                                  stage: _activeStage,
+                                  compact: true,
+                                  onStageChanged: _handleStageChanged,
+                                  onProgressUpdated: _handleProgressUpdated,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return _buildMapScrollArea(
+              totalStars: totalStars,
+              completedCount: completedCount,
+              highestUnlocked: highestUnlocked,
+              inlineSelect: false,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmbeddedHeaderBar({
+    required int totalStars,
+    required int highestUnlocked,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceDark,
+        border: Border(
+          bottom: BorderSide(color: AppColors.surfaceCard, width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          _buildSegmentTab(
+            icon: Icons.extension_rounded,
+            label: 'Puzzle ${_activeStage.stageNumber}',
+            selected: !_showMapInEmbedded,
+            onTap: () => setState(() => _showMapInEmbedded = false),
+          ),
+          const SizedBox(width: 6),
+          _buildSegmentTab(
+            icon: Icons.map_outlined,
+            label: 'Map',
+            selected: _showMapInEmbedded,
+            onTap: () {
+              setState(() => _showMapInEmbedded = true);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                _jumpToCurrentStage(animate: false);
+              });
+            },
+          ),
+          const Spacer(),
+          _buildStatPill(
+            icon: Icons.star_rounded,
+            iconColor: AppColors.goldLight,
+            label: '$totalStars',
+          ),
+          if (_stars.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Reset',
+              visualDensity: VisualDensity.compact,
+              iconSize: 17,
+              color: AppColors.ivoryMuted,
+              onPressed: _confirmResetProgress,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegmentTab({
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.gold : AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? AppColors.backgroundDark : AppColors.ivoryMuted,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: selected ? AppColors.backgroundDark : AppColors.ivory,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMapScrollArea({
+    required int totalStars,
+    required int completedCount,
+    required int highestUnlocked,
+    required bool inlineSelect,
+  }) {
+    final zoneCount = PuzzleProgressStore.visibleZoneCount(_stars);
+
+    return Column(
+      children: [
+        _buildSummaryBar(
+          totalStars: totalStars,
+          completedCount: completedCount,
+          highestUnlocked: highestUnlocked,
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final mapWidth = constraints.maxWidth.clamp(280.0, 560.0);
+              return SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
+                child: Center(
+                  child: SizedBox(
+                    width: mapWidth,
+                    child: Column(
+                      children: [
+                        _buildEndlessHorizonBanner(zoneCount),
+                        const SizedBox(height: 16),
+                        for (int z = zoneCount - 1; z >= 0; z--) ...[
+                          _buildZoneSection(
+                            getPuzzleZone(z),
+                            mapWidth,
+                            highestUnlocked,
+                            inlineSelect: inlineSelect,
+                          ),
+                          if (z > 0) _buildZoneConnector(getPuzzleZone(z)),
+                        ],
+                        const SizedBox(height: 8),
+                        _buildStartMarker(),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildSummaryBar({
     required int totalStars,
-    required int maxStars,
     required int completedCount,
     required int highestUnlocked,
   }) {
@@ -269,13 +556,13 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
           _buildStatPill(
             icon: Icons.star_rounded,
             iconColor: AppColors.goldLight,
-            label: '$totalStars / $maxStars',
+            label: '$totalStars',
           ),
           const SizedBox(width: 8),
           _buildStatPill(
-            icon: Icons.check_circle_outline_rounded,
+            icon: Icons.all_inclusive_rounded,
             iconColor: AppColors.success,
-            label: '$completedCount / ${puzzleStages.length}',
+            label: '$completedCount cleared',
           ),
           const Spacer(),
           TextButton.icon(
@@ -330,42 +617,30 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     );
   }
 
-  Widget _buildSummitBanner(bool allCleared) {
+  Widget _buildEndlessHorizonBanner(int zoneCount) {
+    final nextEndlessStage = zoneCount * stagesPerZone + 1;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: allCleared
-              ? [const Color(0xFF4A3B10), AppColors.surfaceDark]
-              : [AppColors.surfaceCard, AppColors.surfaceDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: AppColors.surfaceDark,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: allCleared
-              ? AppColors.goldLight
-              : AppColors.gold.withAlpha(80),
-          width: 1.4,
-        ),
+        border: Border.all(color: AppColors.gold.withAlpha(90), width: 1.2),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.emoji_events_rounded,
-            color: allCleared ? AppColors.goldLight : AppColors.gold,
-            size: 24,
+          const Icon(
+            Icons.all_inclusive_rounded,
+            color: AppColors.gold,
+            size: 22,
           ),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                allCleared
-                    ? 'GRANDMASTER SUMMIT REACHED!'
-                    : 'GRANDMASTER SUMMIT',
-                style: const TextStyle(
+              const Text(
+                'ENDLESS MODE',
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   color: AppColors.gold,
@@ -373,11 +648,9 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                 ),
               ),
               Text(
-                allCleared
-                    ? 'All 18 tactical stages conquered'
-                    : 'Clear all 3 zones to claim the crown',
+                'More stages unlock automatically past Stage ${nextEndlessStage - 1}',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   color: AppColors.ivoryMuted,
                 ),
               ),
@@ -400,7 +673,7 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
             border: Border.all(color: AppColors.gold.withAlpha(120)),
           ),
           child: const Text(
-            'JOURNEY START',
+            'START',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
@@ -419,11 +692,11 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
       _stars,
     );
     return SizedBox(
-      height: 28,
+      height: 26,
       child: Center(
         child: Container(
           width: 4,
-          height: 28,
+          height: 26,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(2),
             color: prevEndUnlocked
@@ -438,14 +711,10 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
   Widget _buildZoneSection(
     PuzzleZone zone,
     double mapWidth,
-    int highestUnlocked,
-  ) {
-    // Stages ordered bottom-to-top, so index 0 in the painted stack is the highest stage.
-    final zoneStages = puzzleStages
-        .where((s) => s.zoneIndex == zone.index)
-        .toList()
-        .reversed
-        .toList();
+    int highestUnlocked, {
+    required bool inlineSelect,
+  }) {
+    final zoneStages = getStagesForZone(zone.index).reversed.toList();
     final earnedZoneStars = PuzzleProgressStore.zoneStars(_stars, zone);
     final zoneHeight =
         _zoneTopPadding +
@@ -453,17 +722,15 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
         (zoneStages.length - 1) * _stepHeight +
         _nodeSize;
 
-    // Precompute S-curve node centers using a smooth wave across width
     final List<Offset> centers = [];
     final double usableAmplitude = ((mapWidth - _nodeSize) * 0.29).clamp(
-      48.0,
-      128.0,
+      44.0,
+      122.0,
     );
     final double centerX = mapWidth / 2;
 
     for (int i = 0; i < zoneStages.length; i++) {
       final stage = zoneStages[i];
-      // Deterministic sine phase per stage so curve flows seamlessly across zones
       final phase = (stage.stageNumber - 1) * 1.05;
       final dx = math.sin(phase) * usableAmplitude;
       final dy = _zoneTopPadding + (_nodeSize / 2) + i * _stepHeight;
@@ -487,7 +754,6 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
       ),
       child: Column(
         children: [
-          // Zone Header Banner
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
@@ -568,15 +834,12 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
               ],
             ),
           ),
-
-          // Winding S-curve stage map canvas
           SizedBox(
             width: mapWidth,
             height: zoneHeight,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Connecting path painter
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _SagaPathPainter(
@@ -587,8 +850,6 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                     ),
                   ),
                 ),
-
-                // Stage nodes & labels
                 for (int i = 0; i < zoneStages.length; i++)
                   _buildStageNodeWidget(
                     stage: zoneStages[i],
@@ -598,6 +859,10 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                     isCurrent:
                         zoneStages[i].stageNumber == highestUnlocked &&
                         (_stars[zoneStages[i].stageNumber] ?? 0) == 0,
+                    isSelected:
+                        inlineSelect &&
+                        _activeStage.stageNumber == zoneStages[i].stageNumber,
+                    inlineSelect: inlineSelect,
                   ),
               ],
             ),
@@ -613,6 +878,8 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     required double mapWidth,
     required Color accentColor,
     required bool isCurrent,
+    required bool isSelected,
+    required bool inlineSelect,
   }) {
     final earnedStars = _stars[stage.stageNumber] ?? 0;
     final isUnlocked = PuzzleProgressStore.isStageUnlocked(
@@ -625,7 +892,6 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Stage title tag placed on the open side of the S-curve
         Positioned(
           top: center.dy - 17,
           left: placeLabelOnRight ? center.dx + (_nodeSize / 2) + 12 : 10,
@@ -637,7 +903,7 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                 ? Alignment.centerLeft
                 : Alignment.centerRight,
             child: GestureDetector(
-              onTap: () => _openStage(stage),
+              onTap: () => _openStage(stage, inline: inlineSelect),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
@@ -646,11 +912,14 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                   ),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: isCurrent
-                        ? AppColors.gold.withAlpha(180)
-                        : (isCompleted
-                              ? accentColor.withAlpha(110)
-                              : AppColors.surfaceCard),
+                    color: isSelected
+                        ? AppColors.goldLight
+                        : (isCurrent
+                              ? AppColors.gold.withAlpha(180)
+                              : (isCompleted
+                                    ? accentColor.withAlpha(110)
+                                    : AppColors.surfaceCard)),
+                    width: isSelected ? 1.6 : 1,
                   ),
                 ),
                 child: Column(
@@ -677,7 +946,7 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 9,
-                        color: isCurrent
+                        color: isCurrent || isSelected
                             ? AppColors.gold
                             : AppColors.ivoryMuted.withAlpha(
                                 isUnlocked ? 200 : 110,
@@ -690,15 +959,13 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
             ),
           ),
         ),
-
-        // Interactive circular stage node
         Positioned(
           left: center.dx - (_nodeSize / 2),
           top: center.dy - (_nodeSize / 2),
           width: _nodeSize,
           height: _nodeSize,
           child: GestureDetector(
-            onTap: () => _openStage(stage),
+            onTap: () => _openStage(stage, inline: inlineSelect),
             child: AnimatedBuilder(
               animation: _pulseController,
               builder: (context, child) {
@@ -752,16 +1019,18 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                                 center: Alignment(-0.2, -0.3),
                               )),
                   border: Border.all(
-                    color: isCurrent
-                        ? AppColors.goldLight
-                        : (isCompleted
-                              ? AppColors.ivory.withAlpha(190)
-                              : AppColors.surfaceCard),
-                    width: isCurrent ? 3 : 2,
+                    color: isSelected
+                        ? Colors.white
+                        : (isCurrent
+                              ? AppColors.goldLight
+                              : (isCompleted
+                                    ? AppColors.ivory.withAlpha(190)
+                                    : AppColors.surfaceCard)),
+                    width: isSelected || isCurrent ? 3 : 2,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: isCurrent
+                      color: isCurrent || isSelected
                           ? AppColors.gold.withAlpha(130)
                           : (isCompleted
                                 ? AppColors.gold.withAlpha(80)
@@ -775,15 +1044,15 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
                   child: isUnlocked
                       ? Text(
                           '${stage.stageNumber}',
-                          style: const TextStyle(
-                            fontSize: 20,
+                          style: TextStyle(
+                            fontSize: stage.stageNumber >= 100 ? 15 : 19,
                             fontWeight: FontWeight.w900,
                             color: AppColors.backgroundDark,
                           ),
                         )
                       : Icon(
                           Icons.lock_rounded,
-                          size: 22,
+                          size: 21,
                           color: AppColors.ivoryMuted.withAlpha(140),
                         ),
                 ),
@@ -791,8 +1060,6 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
             ),
           ),
         ),
-
-        // Floating PLAY badge on current playable stage
         if (isCurrent)
           Positioned(
             left: center.dx - 24,
@@ -820,8 +1087,6 @@ class _PuzzlesMapScreenState extends State<PuzzlesMapScreen>
               ),
             ),
           ),
-
-        // Earned 1–3 stars under completed stages
         if (isCompleted)
           Positioned(
             left: center.dx - 32,
@@ -865,7 +1130,6 @@ class _SagaPathPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (centers.length < 2) return;
 
-    // Paint subtle background glow orbs behind zone nodes
     final orbPaint = Paint()
       ..color = accentColor.withAlpha(18)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 42);
@@ -881,8 +1145,8 @@ class _SagaPathPainter extends CustomPainter {
     );
 
     for (int i = 0; i < centers.length - 1; i++) {
-      final p1 = centers[i]; // Higher stage
-      final p2 = centers[i + 1]; // Lower stage
+      final p1 = centers[i];
+      final p2 = centers[i + 1];
       final higherStage = stages[i];
       final lowerStage = stages[i + 1];
 

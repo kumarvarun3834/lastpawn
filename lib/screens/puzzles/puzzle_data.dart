@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/engine/chess_board.dart';
 import '../../core/engine/models/board_square.dart';
+import '../../core/engine/models/game_status.dart';
+import '../../core/engine/models/piece.dart';
 
 class PuzzleZone {
   final int index;
@@ -13,6 +17,7 @@ class PuzzleZone {
   final int startStage;
   final int endStage;
   final IconData icon;
+  final bool isEndless;
 
   const PuzzleZone({
     required this.index,
@@ -22,6 +27,7 @@ class PuzzleZone {
     required this.startStage,
     required this.endStage,
     required this.icon,
+    this.isEndless = false,
   });
 
   int get stageCount => endStage - startStage + 1;
@@ -37,6 +43,7 @@ class PuzzleStage {
   final List<String> solutionUci;
   final String hintText;
   final bool isBlackToMove;
+  final bool isEndless;
 
   const PuzzleStage({
     required this.stageNumber,
@@ -47,9 +54,10 @@ class PuzzleStage {
     required this.solutionUci,
     required this.hintText,
     this.isBlackToMove = false,
+    this.isEndless = false,
   });
 
-  PuzzleZone get zone => puzzleZones[zoneIndex];
+  PuzzleZone get zone => getPuzzleZone(zoneIndex);
 
   bool get isMultiMove => solutionUci.length > 1;
 
@@ -75,6 +83,8 @@ class PuzzleStage {
     return sq.isValid ? sq : null;
   }
 }
+
+const int stagesPerZone = 6;
 
 const List<PuzzleZone> puzzleZones = [
   PuzzleZone(
@@ -105,6 +115,34 @@ const List<PuzzleZone> puzzleZones = [
     icon: Icons.castle_outlined,
   ),
 ];
+
+const List<Color> _endlessAccents = [
+  Color(0xFFD4AF37),
+  Color(0xFF06B6D4),
+  Color(0xFF10B981),
+  Color(0xFFF59E0B),
+  Color(0xFFA855F7),
+  Color(0xFFEF4444),
+];
+
+PuzzleZone getPuzzleZone(int zoneIndex) {
+  if (zoneIndex >= 0 && zoneIndex < puzzleZones.length) {
+    return puzzleZones[zoneIndex];
+  }
+  final endlessIdx = zoneIndex - puzzleZones.length + 1;
+  final start = zoneIndex * stagesPerZone + 1;
+  final end = start + stagesPerZone - 1;
+  return PuzzleZone(
+    index: zoneIndex,
+    title: 'ENDLESS TIER $endlessIdx',
+    subtitle: 'Mirrored & flipped tactical challenges',
+    accentColor: _endlessAccents[(endlessIdx - 1) % _endlessAccents.length],
+    startStage: start,
+    endStage: end,
+    icon: Icons.all_inclusive_rounded,
+    isEndless: true,
+  );
+}
 
 const List<PuzzleStage> puzzleStages = [
   // Zone 1 — Pawn's Awakening (Stages 1–6)
@@ -278,11 +316,197 @@ const List<PuzzleStage> puzzleStages = [
   ),
 ];
 
-PuzzleStage getPuzzleStage(int stageNumber) {
-  return puzzleStages.firstWhere(
-    (s) => s.stageNumber == stageNumber,
-    orElse: () => puzzleStages.first,
+String _transformFen(
+  String fen, {
+  required bool mirrorFiles,
+  required bool flipColors,
+}) {
+  final parts = fen.split(' ');
+  final rows = parts[0].split('/');
+
+  final newRows = List<String>.filled(8, '');
+  for (int r = 0; r < 8; r++) {
+    final srcRow = flipColors ? rows[7 - r] : rows[r];
+    final expanded = <String>[];
+    for (int i = 0; i < srcRow.length; i++) {
+      final ch = srcRow[i];
+      final digit = int.tryParse(ch);
+      if (digit != null) {
+        expanded.addAll(List.filled(digit, '.'));
+      } else {
+        expanded.add(ch);
+      }
+    }
+    if (mirrorFiles) {
+      expanded.setAll(0, expanded.reversed.toList());
+    }
+    final buf = StringBuffer();
+    int empty = 0;
+    for (final cell in expanded) {
+      if (cell == '.') {
+        empty++;
+      } else {
+        if (empty > 0) {
+          buf.write(empty);
+          empty = 0;
+        }
+        if (flipColors) {
+          final isUpper = cell == cell.toUpperCase();
+          buf.write(isUpper ? cell.toLowerCase() : cell.toUpperCase());
+        } else {
+          buf.write(cell);
+        }
+      }
+    }
+    if (empty > 0) buf.write(empty);
+    newRows[r] = buf.toString();
+  }
+
+  final turnPart = parts.length > 1 ? parts[1] : 'w';
+  final newTurn = flipColors ? (turnPart == 'w' ? 'b' : 'w') : turnPart;
+  return '${newRows.join('/')} $newTurn - - 0 1';
+}
+
+String _transformUci(
+  String uci, {
+  required bool mirrorFiles,
+  required bool flipColors,
+}) {
+  final lower = uci.trim().toLowerCase();
+  if (lower.length < 4) return lower;
+  int fromFile = lower.codeUnitAt(0) - 'a'.codeUnitAt(0);
+  int fromRank = int.parse(lower[1]);
+  int toFile = lower.codeUnitAt(2) - 'a'.codeUnitAt(0);
+  int toRank = int.parse(lower[3]);
+
+  if (mirrorFiles) {
+    fromFile = 7 - fromFile;
+    toFile = 7 - toFile;
+  }
+  if (flipColors) {
+    fromRank = 9 - fromRank;
+    toRank = 9 - toRank;
+  }
+
+  final suffix = lower.length > 4 ? lower.substring(4) : '';
+  return '${String.fromCharCode('a'.codeUnitAt(0) + fromFile)}$fromRank'
+      '${String.fromCharCode('a'.codeUnitAt(0) + toFile)}$toRank$suffix';
+}
+
+bool _verifyPuzzleSolution({
+  required String fen,
+  required List<String> solutionUci,
+  required bool expectCheckmate,
+}) {
+  try {
+    final board = ChessBoard()..loadFen(fen);
+    if (board.findKing(PieceColor.white) == null ||
+        board.findKing(PieceColor.black) == null) {
+      return false;
+    }
+    if (board.isInCheck(board.currentTurn)) return false;
+
+    for (final uci in solutionUci) {
+      if (!board.makeMoveFromUci(uci)) return false;
+    }
+    if (expectCheckmate) {
+      return board.getGameStatus() == GameStatus.checkmate;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Generates a deterministic, rules-verified endless puzzle for [stageNumber] >= 19
+/// (or a randomized one when [seedOverride] is supplied).
+PuzzleStage generateEndlessPuzzle(int stageNumber, {int? seedOverride}) {
+  final rng = math.Random(seedOverride ?? (stageNumber * 7919 + 104729));
+  final zoneIndex = (stageNumber - 1) ~/ stagesPerZone;
+
+  // Exclude castling/en-passant opening positions? Wait: transforming keeps them legal
+  // without castling rights. Pick from templates that remain 100% pure under symmetry!
+  final candidates = List<PuzzleStage>.from(puzzleStages)..shuffle(rng);
+
+  for (final template in candidates) {
+    final mirrorFiles = rng.nextBool();
+    final flipColors = rng.nextBool();
+
+    // Ensure every endless puzzle feels fresh by picking at least one symmetry flip
+    final effectiveMirror = (!mirrorFiles && !flipColors) ? true : mirrorFiles;
+    final fen = _transformFen(
+      template.fen,
+      mirrorFiles: effectiveMirror,
+      flipColors: flipColors,
+    );
+    final moves = template.solutionUci
+        .map(
+          (m) => _transformUci(
+            m,
+            mirrorFiles: effectiveMirror,
+            flipColors: flipColors,
+          ),
+        )
+        .toList();
+
+    final isBlack = flipColors
+        ? !template.isBlackToMove
+        : template.isBlackToMove;
+    final isMate = template.goal.toLowerCase().contains('mate');
+    final verified = _verifyPuzzleSolution(
+      fen: fen,
+      solutionUci: moves,
+      expectCheckmate: isMate,
+    );
+
+    if (verified) {
+      final baseGoal = template.isMultiMove
+          ? 'Mate in 2'
+          : (isMate ? 'Mate in 1' : 'Win the Queen');
+      final goalText = isBlack ? 'Black to move • $baseGoal' : baseGoal;
+      return PuzzleStage(
+        stageNumber: stageNumber,
+        title: template.title,
+        goal: goalText,
+        zoneIndex: zoneIndex,
+        fen: fen,
+        solutionUci: moves,
+        hintText: template.hintText,
+        isBlackToMove: isBlack,
+        isEndless: true,
+      );
+    }
+  }
+
+  // Guaranteed safe fallback (mirrored Back Rank Basics)
+  final fallback = puzzleStages.first;
+  return PuzzleStage(
+    stageNumber: stageNumber,
+    title: fallback.title,
+    goal: fallback.goal,
+    zoneIndex: zoneIndex,
+    fen: _transformFen(fallback.fen, mirrorFiles: true, flipColors: false),
+    solutionUci: fallback.solutionUci
+        .map((m) => _transformUci(m, mirrorFiles: true, flipColors: false))
+        .toList(),
+    hintText: fallback.hintText,
+    isBlackToMove: false,
+    isEndless: true,
   );
+}
+
+PuzzleStage getPuzzleStage(int stageNumber) {
+  if (stageNumber >= 1 && stageNumber <= puzzleStages.length) {
+    return puzzleStages[stageNumber - 1];
+  }
+  return generateEndlessPuzzle(math.max(stageNumber, puzzleStages.length + 1));
+}
+
+List<PuzzleStage> getStagesForZone(int zoneIndex) {
+  final zone = getPuzzleZone(zoneIndex);
+  return [
+    for (int s = zone.startStage; s <= zone.endStage; s++) getPuzzleStage(s),
+  ];
 }
 
 class PuzzleProgressStore {
@@ -326,18 +550,25 @@ class PuzzleProgressStore {
     return current;
   }
 
+  /// Endless unlock progression: returns the first uncleared stage (1, 2, ... ∞).
   static int highestUnlockedStage(Map<int, int> stars) {
-    for (final stage in puzzleStages) {
-      if ((stars[stage.stageNumber] ?? 0) == 0) {
-        return stage.stageNumber;
-      }
+    int stage = 1;
+    while ((stars[stage] ?? 0) > 0) {
+      stage++;
     }
-    return puzzleStages.length;
+    return stage;
   }
 
   static bool isStageUnlocked(int stageNumber, Map<int, int> stars) {
     if (stageNumber <= 1) return true;
     return stageNumber <= highestUnlockedStage(stars);
+  }
+
+  /// Always shows the 3 base zones plus all unlocked endless tiers and 1 horizon tier.
+  static int visibleZoneCount(Map<int, int> stars) {
+    final highest = highestUnlockedStage(stars);
+    final highestZoneIndex = (highest - 1) ~/ stagesPerZone;
+    return math.max(puzzleZones.length, highestZoneIndex + 2);
   }
 
   static int totalStars(Map<int, int> stars) {
@@ -351,8 +582,6 @@ class PuzzleProgressStore {
     }
     return sum;
   }
-
-  static int maxTotalStars() => puzzleStages.length * 3;
 
   static Future<void> reset() async {
     final prefs = await SharedPreferences.getInstance();

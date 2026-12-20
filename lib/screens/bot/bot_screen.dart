@@ -91,9 +91,7 @@ class _BotScreenState extends State<BotScreen> {
       _isEngineInitializing = true;
       _showPreflightOverlay = true;
       _showManualPreflightActions = false;
-      _preflightState = const BotPreflightState(
-        statusNote: 'Starting pre-game checks...',
-      );
+      _preflightState = const BotPreflightState(statusNote: 'Starting...');
     });
 
     final result = await _apiService.runBotPreflight(
@@ -116,9 +114,6 @@ class _BotScreenState extends State<BotScreen> {
       return;
     }
 
-    // All systems green — show brief "All systems ready" moment then begin!
-    await Future.delayed(const Duration(milliseconds: 450));
-    if (!mounted || epoch != _gameEpoch) return;
     _beginMatchAfterPreflight(epoch: epoch);
   }
 
