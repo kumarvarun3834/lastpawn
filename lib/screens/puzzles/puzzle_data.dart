@@ -509,8 +509,29 @@ List<PuzzleStage> getStagesForZone(int zoneIndex) {
   ];
 }
 
+class PuzzleXpStats {
+  final int xp;
+  final int streak;
+  final int bestStreak;
+  final int solvedCount;
+
+  const PuzzleXpStats({
+    this.xp = 0,
+    this.streak = 0,
+    this.bestStreak = 0,
+    this.solvedCount = 0,
+  });
+
+  static const int xpPerLevel = 100;
+
+  int get level => (xp ~/ xpPerLevel) + 1;
+  int get xpInCurrentLevel => xp % xpPerLevel;
+  double get levelProgress => xpInCurrentLevel / xpPerLevel;
+}
+
 class PuzzleProgressStore {
   static const String _prefsKey = 'puzzle_stage_stars_v1';
+  static const String _xpPrefsKey = 'puzzle_local_xp_v1';
 
   static Future<Map<int, int>> loadStars() async {
     final prefs = await SharedPreferences.getInstance();
@@ -530,6 +551,65 @@ class PuzzleProgressStore {
     } catch (_) {
       return {};
     }
+  }
+
+  static Future<PuzzleXpStats> loadXpStats() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_xpPrefsKey);
+    if (raw == null || raw.isEmpty) return const PuzzleXpStats();
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return PuzzleXpStats(
+        xp: (decoded['xp'] as num?)?.toInt() ?? 0,
+        streak: (decoded['streak'] as num?)?.toInt() ?? 0,
+        bestStreak: (decoded['bestStreak'] as num?)?.toInt() ?? 0,
+        solvedCount: (decoded['solvedCount'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return const PuzzleXpStats();
+    }
+  }
+
+  /// Saves earned puzzle XP & streak locally via SharedPreferences (no cloud writes).
+  static Future<PuzzleXpStats> addLocalXp({
+    required int xpDelta,
+    required bool cleanSolve,
+  }) async {
+    final current = await loadXpStats();
+    final nextStreak = cleanSolve ? current.streak + 1 : 0;
+    final nextBest = math.max(current.bestStreak, nextStreak);
+    final updated = PuzzleXpStats(
+      xp: math.max(0, current.xp + xpDelta),
+      streak: nextStreak,
+      bestStreak: nextBest,
+      solvedCount: current.solvedCount + 1,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _xpPrefsKey,
+      jsonEncode({
+        'xp': updated.xp,
+        'streak': updated.streak,
+        'bestStreak': updated.bestStreak,
+        'solvedCount': updated.solvedCount,
+      }),
+    );
+    return updated;
+  }
+
+  static Future<void> resetLocalStreak() async {
+    final current = await loadXpStats();
+    if (current.streak == 0) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _xpPrefsKey,
+      jsonEncode({
+        'xp': current.xp,
+        'streak': 0,
+        'bestStreak': current.bestStreak,
+        'solvedCount': current.solvedCount,
+      }),
+    );
   }
 
   static Future<Map<int, int>> saveStageStars(
@@ -586,5 +666,6 @@ class PuzzleProgressStore {
   static Future<void> reset() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefsKey);
+    await prefs.remove(_xpPrefsKey);
   }
 }
