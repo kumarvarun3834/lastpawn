@@ -108,9 +108,24 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       _socketService.onMoveRelayed.listen((data) {
         if (!mounted) return;
         final fen = data['fen'];
+        final uci = data['uci'];
+        final san = data['san'];
         if (fen is String) {
+          final currentKey = board.toFen().trim().split(' ').take(2).join(' ');
+          final incomingKey = fen.trim().split(' ').take(2).join(' ');
+          if (currentKey == incomingKey) {
+            return;
+          }
           setState(() {
-            board.loadFen(fen);
+            final applied =
+                uci is String &&
+                board.makeMoveFromUci(
+                  uci,
+                  sanOverride: san is String ? san : null,
+                );
+            if (!applied) {
+              board.loadFen(fen);
+            }
             selectedSquare = null;
             legalMovesForSelected = [];
           });
@@ -137,11 +152,15 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
         gameTimer?.cancel();
         final finalFen = data['finalFen'];
         if (finalFen is String) {
-          setState(() {
-            board.loadFen(finalFen);
-            selectedSquare = null;
-            legalMovesForSelected = [];
-          });
+          final currentKey = board.toFen().trim().split(' ').take(2).join(' ');
+          final incomingKey = finalFen.trim().split(' ').take(2).join(' ');
+          if (currentKey != incomingKey) {
+            setState(() {
+              board.loadFen(finalFen);
+              selectedSquare = null;
+              legalMovesForSelected = [];
+            });
+          }
         }
         final winner = data['winner'];
         final reason = data['reason'];

@@ -77,12 +77,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _isBotCalculating = false);
 
     if (result.containsKey('san')) {
-      final updatedFen = result['fen'];
-      if (updatedFen != null) {
-        setState(() {
+      final updatedFen = result['fen'] as String?;
+      final uci = result['bestMove'] as String?;
+      final san = result['san'] as String?;
+      setState(() {
+        final applied =
+            uci != null && _previewBoard.makeMoveFromUci(uci, sanOverride: san);
+        if (!applied && updatedFen != null) {
           _previewBoard.loadFen(updatedFen);
-        });
-      }
+        }
+      });
     }
   }
 

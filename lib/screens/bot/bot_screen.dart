@@ -185,12 +185,10 @@ class _BotScreenState extends State<BotScreen> {
 
         final status = board.getGameStatus();
         if (status == GameStatus.checkmate || status == GameStatus.stalemate) {
-          isGameActive = false;
-          _showGameOverDialog(
-            status == GameStatus.checkmate
-                ? 'Victory! You Checkmated the Bot 🎉'
-                : 'Draw',
-          );
+          setState(() {
+            isGameActive = false;
+            _hideGameOverOverlay = false;
+          });
           return;
         }
 
@@ -228,21 +226,26 @@ class _BotScreenState extends State<BotScreen> {
     setState(() => isThinking = false);
 
     if (result.containsKey('san')) {
-      final updatedFen = result['fen'];
-      if (updatedFen != null) {
-        setState(() {
+      final updatedFen = result['fen'] as String?;
+      final uci = result['bestMove'] as String?;
+      final san = result['san'] as String?;
+      setState(() {
+        final applied =
+            uci != null && board.makeMoveFromUci(uci, sanOverride: san);
+        if (!applied && updatedFen != null) {
           board.loadFen(updatedFen);
-        });
-      }
+        }
+      });
 
       final status = board.getGameStatus();
-      if (status == GameStatus.checkmate || result['isCheckmate'] == true) {
-        isGameActive = false;
-        _showGameOverDialog('Defeat! Checkmated by Bot 🏆');
-        return;
-      } else if (status == GameStatus.stalemate || result['isDraw'] == true) {
-        isGameActive = false;
-        _showGameOverDialog('Game Over: Draw 🤝');
+      if (status == GameStatus.checkmate ||
+          result['isCheckmate'] == true ||
+          status == GameStatus.stalemate ||
+          result['isDraw'] == true) {
+        setState(() {
+          isGameActive = false;
+          _hideGameOverOverlay = false;
+        });
         return;
       }
     } else {
@@ -253,46 +256,6 @@ class _BotScreenState extends State<BotScreen> {
         ),
       );
     }
-  }
-
-  void _showGameOverDialog(String title) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        title: Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: AppColors.gold,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              setState(() {
-                board.reset();
-                selectedSquare = null;
-                legalMovesForSelected = [];
-                isGameActive = true;
-                playerTimeSeconds = widget.initialTimeSeconds;
-                botTimeSeconds = widget.initialTimeSeconds;
-              });
-              if (playerColor == PieceColor.black) {
-                _triggerBotMove();
-              }
-            },
-            child: const Text(
-              'Play Again',
-              style: TextStyle(color: AppColors.gold),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
