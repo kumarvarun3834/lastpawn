@@ -266,7 +266,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             final isWide = constraints.maxWidth >= 800;
             final contentWidth = isWide ? 1000.0 : constraints.maxWidth;
 
-            return Center(
+            return Align(
+              alignment: Alignment.topCenter,
               child: SizedBox(
                 width: contentWidth,
                 child: SingleChildScrollView(
@@ -274,6 +275,50 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.isEmbedded) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.gold,
+                                side: BorderSide(
+                                  color: AppColors.gold.withAlpha(110),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.qr_code_2, size: 16),
+                              label: const Text(
+                                'Share QR',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                              onPressed: () {
+                                final uid =
+                                    FirebaseHelper().currentUserId ??
+                                    'Guest_UUID';
+                                _showQrChallengeDialog(context, uid);
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.gold,
+                                side: BorderSide(
+                                  color: AppColors.gold.withAlpha(110),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.edit, size: 15),
+                              label: const Text(
+                                'Edit Name',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                              onPressed: _showEditProfileDialog,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       if (isWide) ...[
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,

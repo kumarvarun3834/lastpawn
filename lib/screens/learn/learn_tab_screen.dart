@@ -42,7 +42,8 @@ class LearnTabScreen extends StatelessWidget {
             final isWide = constraints.maxWidth >= 800;
             final contentWidth = isWide ? 1000.0 : constraints.maxWidth;
 
-            return Center(
+            return Align(
+              alignment: Alignment.topCenter,
               child: SizedBox(
                 width: contentWidth,
                 child: SingleChildScrollView(

@@ -51,7 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             final isWide = constraints.maxWidth >= 800;
             final contentWidth = isWide ? 900.0 : constraints.maxWidth;
 
-            return Center(
+            return Align(
+              alignment: Alignment.topCenter,
               child: SizedBox(
                 width: contentWidth,
                 child: SingleChildScrollView(

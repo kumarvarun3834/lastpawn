@@ -41,8 +41,8 @@ class DesktopRightPanel extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final double panelWidth = constraints.maxWidth;
-          final bool compactModes = panelWidth < 460;
-          final bool stackControls = panelWidth < 500;
+          final bool compactModes = panelWidth < 400;
+          final bool stackControls = panelWidth < 560;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -196,19 +196,20 @@ class DesktopRightPanel extends StatelessWidget {
             letterSpacing: 1.0,
           ),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: _timeOptions.map((mins) {
-            final isSelected = quickPlayMinutes == mins;
-            final label = mins == 0 ? '∞' : '${mins}m';
-            return _pillButton(
-              label: label,
-              selected: isSelected,
-              onTap: () => onMinutesChanged(mins),
-            );
-          }).toList(),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (int i = 0; i < _timeOptions.length; i++) ...[
+              if (i > 0) const SizedBox(width: 5),
+              Expanded(
+                child: _pillButton(
+                  label: _timeOptions[i] == 0 ? '∞' : '${_timeOptions[i]}m',
+                  selected: quickPlayMinutes == _timeOptions[i],
+                  onTap: () => onMinutesChanged(_timeOptions[i]),
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );
@@ -225,7 +226,7 @@ class DesktopRightPanel extends StatelessWidget {
             letterSpacing: 1.0,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
@@ -235,7 +236,7 @@ class DesktopRightPanel extends StatelessWidget {
                 onTap: () => onSideChanged('white'),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Expanded(
               child: _pillButton(
                 label: 'Random',
@@ -243,7 +244,7 @@ class DesktopRightPanel extends StatelessWidget {
                 onTap: () => onSideChanged('random'),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Expanded(
               child: _pillButton(
                 label: 'Black',
@@ -257,14 +258,14 @@ class DesktopRightPanel extends StatelessWidget {
     );
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [AppColors.surfaceCard, AppColors.surfaceDark],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.gold.withAlpha(140), width: 1.2),
       ),
       child: Column(
@@ -273,81 +274,78 @@ class DesktopRightPanel extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   color: AppColors.gold.withAlpha(30),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
                   Icons.flash_on,
                   color: AppColors.gold,
-                  size: 18,
+                  size: 16,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   'QUICK PLAY',
                   style: TextStyle(
                     color: AppColors.gold,
                     fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    letterSpacing: 1.3,
+                    fontSize: 13,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.backgroundDark,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
                   '$timeLabel • $sideLabel',
                   style: const TextStyle(
                     color: AppColors.ivory,
-                    fontSize: 11,
+                    fontSize: 10,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (stackControls) ...[
             timeSection,
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             sideSection,
           ] else
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 6, child: timeSection),
-                const SizedBox(width: 16),
+                Expanded(flex: 7, child: timeSection),
+                const SizedBox(width: 12),
                 Expanded(flex: 5, child: sideSection),
               ],
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.gold,
               foregroundColor: AppColors.backgroundDark,
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: const EdgeInsets.symmetric(vertical: 11),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             onPressed: onStartQuickMatch,
-            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+            icon: const Icon(Icons.play_arrow_rounded, size: 18),
             label: const Text(
               'START QUICK MATCH',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 13,
-                letterSpacing: 1.1,
+                fontSize: 12,
+                letterSpacing: 1.0,
               ),
             ),
           ),
@@ -365,8 +363,9 @@ class DesktopRightPanel extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
+        height: 32,
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: selected ? AppColors.gold : AppColors.backgroundDark,
           borderRadius: BorderRadius.circular(8),
@@ -376,13 +375,16 @@ class DesktopRightPanel extends StatelessWidget {
                 : AppColors.ivoryMuted.withAlpha(45),
           ),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-            color: selected ? AppColors.backgroundDark : AppColors.ivory,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+              color: selected ? AppColors.backgroundDark : AppColors.ivory,
+            ),
           ),
         ),
       ),
@@ -432,15 +434,17 @@ class DesktopRightPanel extends StatelessWidget {
       );
     }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: cards[0]),
-        const SizedBox(width: 10),
-        Expanded(child: cards[1]),
-        const SizedBox(width: 10),
-        Expanded(child: cards[2]),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: cards[0]),
+          const SizedBox(width: 8),
+          Expanded(child: cards[1]),
+          const SizedBox(width: 8),
+          Expanded(child: cards[2]),
+        ],
+      ),
     );
   }
 

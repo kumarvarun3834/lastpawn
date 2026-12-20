@@ -276,22 +276,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  Widget _inlineSideChoiceChip(String label, String value) {
-    final isSelected = _quickPlaySide == value;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      selectedColor: AppColors.gold,
-      backgroundColor: AppColors.backgroundDark,
-      visualDensity: VisualDensity.compact,
-      labelStyle: TextStyle(
-        fontSize: 11,
-        color: isSelected ? AppColors.backgroundDark : AppColors.ivory,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+  Widget _inlinePillButton({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 32,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.gold : AppColors.backgroundDark,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected
+                ? AppColors.gold
+                : AppColors.ivoryMuted.withAlpha(45),
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+              color: selected ? AppColors.backgroundDark : AppColors.ivory,
+            ),
+          ),
+        ),
       ),
-      onSelected: (val) {
-        if (val) setState(() => _quickPlaySide = value);
-      },
     );
   }
 
@@ -409,85 +427,99 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'TIMER TEMPLATE',
+                            'TIME CONTROL',
                             style: TextStyle(
-                              color: AppColors.gold,
+                              color: AppColors.ivoryMuted,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 1.0,
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.center,
-                            children: [1, 3, 5, 10, 15, 30, 0].map((mins) {
-                              final isSelected = _quickPlayMinutes == mins;
-                              final label = mins == 0
-                                  ? '∞ No Limit'
-                                  : '$mins min';
-                              return ChoiceChip(
-                                label: Text(label),
-                                selected: isSelected,
-                                selectedColor: AppColors.gold,
-                                backgroundColor: AppColors.backgroundDark,
-                                visualDensity: VisualDensity.compact,
-                                labelStyle: TextStyle(
-                                  fontSize: 11,
-                                  color: isSelected
-                                      ? AppColors.backgroundDark
-                                      : AppColors.ivory,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
+                          Row(
+                            children: [
+                              for (int i = 0; i < 7; i++) ...[
+                                if (i > 0) const SizedBox(width: 5),
+                                Expanded(
+                                  child: Builder(
+                                    builder: (_) {
+                                      const options = [1, 3, 5, 10, 15, 30, 0];
+                                      final mins = options[i];
+                                      return _inlinePillButton(
+                                        label: mins == 0 ? '∞' : '${mins}m',
+                                        selected: _quickPlayMinutes == mins,
+                                        onTap: () => setState(
+                                          () => _quickPlayMinutes = mins,
+                                        ),
+                                      );
+                                    },
+                                  ),
                                 ),
-                                onSelected: (val) {
-                                  if (val) {
-                                    setState(() => _quickPlayMinutes = mins);
-                                  }
-                                },
-                              );
-                            }).toList(),
+                              ],
+                            ],
                           ),
                           const SizedBox(height: 10),
                           const Text(
-                            'SIDE COLOUR',
+                            'SIDE',
                             style: TextStyle(
-                              color: AppColors.gold,
+                              color: AppColors.ivoryMuted,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 1.0,
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.center,
+                          Row(
                             children: [
-                              _inlineSideChoiceChip('White', 'white'),
-                              _inlineSideChoiceChip('Random', 'random'),
-                              _inlineSideChoiceChip('Black', 'black'),
+                              Expanded(
+                                child: _inlinePillButton(
+                                  label: 'White',
+                                  selected: _quickPlaySide == 'white',
+                                  onTap: () =>
+                                      setState(() => _quickPlaySide = 'white'),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: _inlinePillButton(
+                                  label: 'Random',
+                                  selected: _quickPlaySide == 'random',
+                                  onTap: () =>
+                                      setState(() => _quickPlaySide = 'random'),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: _inlinePillButton(
+                                  label: 'Black',
+                                  selected: _quickPlaySide == 'black',
+                                  onTap: () =>
+                                      setState(() => _quickPlaySide = 'black'),
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 14),
-                          ElevatedButton(
+                          const SizedBox(height: 12),
+                          ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.gold,
                               foregroundColor: AppColors.backgroundDark,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 11),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             onPressed: _startQuickMatch,
-                            child: const Text(
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
                               'START QUICK MATCH',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                letterSpacing: 1.1,
+                                fontSize: 12,
+                                letterSpacing: 1.0,
                               ),
                             ),
                           ),
@@ -616,7 +648,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 1,
                     color: AppColors.surfaceCard,
                   ),
-                  // Right Side: Match Control Panel (during active gameplay) OR Options Menu (during setup/navigation)
+                  // Right Side: Constant split panel hosting Play Hub, active Match Controls, or sidebar pages
                   Expanded(
                     flex: 1,
                     child: ListenableBuilder(
@@ -624,7 +656,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       builder: (context, _) {
                         final provider = NavigationStateProvider();
 
-                        if (provider.isMatchRunning) {
+                        if (provider.isMatchRunning &&
+                            provider.currentRoute == DashboardPanelRoute.home) {
                           final String botName =
                               provider.activeMatchBotId != null
                               ? '${provider.activeMatchBotId!.toUpperCase()} BOT'
@@ -653,56 +686,124 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           );
                         }
 
-                        switch (provider.currentRoute) {
-                          case DashboardPanelRoute.botRoster:
-                            return BotRosterScreen(
-                              isEmbedded: true,
-                              onClose: () => provider.navigateToHome(),
-                            );
-                          case DashboardPanelRoute.gameSetup:
-                            return GameSetupModal(
-                              mode: provider.selectedMode,
-                              initialBotId: provider.selectedBotId,
-                              isEmbedded: true,
-                              onClose: () {
-                                if (provider.selectedBotId != null) {
-                                  provider.navigateToBotRoster();
-                                } else {
-                                  provider.navigateToHome();
-                                }
-                              },
-                            );
-                          case DashboardPanelRoute.learn:
-                            return LearnTabScreen(
+                        final Widget page = switch (provider.currentRoute) {
+                          DashboardPanelRoute.botRoster => BotRosterScreen(
+                            isEmbedded: true,
+                            onClose: () => provider.navigateToHome(),
+                          ),
+                          DashboardPanelRoute.gameSetup => GameSetupModal(
+                            mode: provider.selectedMode,
+                            initialBotId: provider.selectedBotId,
+                            isEmbedded: true,
+                            onClose: () {
+                              if (provider.selectedBotId != null) {
+                                provider.navigateToBotRoster();
+                              } else {
+                                provider.navigateToHome();
+                              }
+                            },
+                          ),
+                          DashboardPanelRoute.learn => _buildRightPanelPage(
+                            title: 'LEARN & TRAIN',
+                            subtitle: 'Daily puzzles, openings, and endgames',
+                            onBackToPlayHub: () => provider.selectNavTab(0),
+                            child: LearnTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
                               isEmbedded: true,
-                            );
-                          case DashboardPanelRoute.stats:
-                            return StatsTabScreen(
+                            ),
+                          ),
+                          DashboardPanelRoute.stats => _buildRightPanelPage(
+                            title: 'STATS & HISTORY',
+                            subtitle: 'Career metrics and last 10 matches',
+                            onBackToPlayHub: () => provider.selectNavTab(0),
+                            child: StatsTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
                               isEmbedded: true,
-                            );
-                          case DashboardPanelRoute.profile:
-                            return ProfileTabScreen(
+                            ),
+                          ),
+                          DashboardPanelRoute.recentMatches =>
+                            _buildRightPanelPage(
+                              title: 'RECENT MATCHES',
+                              subtitle:
+                                  'Last 10 played matches • Older auto-cleaned',
+                              onBackToPlayHub: () => provider.selectNavTab(0),
+                              child: const SingleChildScrollView(
+                                padding: EdgeInsets.all(20),
+                                child: RecentMatchesSection(showHeader: false),
+                              ),
+                            ),
+                          DashboardPanelRoute.profile => _buildRightPanelPage(
+                            title: 'PLAYER PROFILE',
+                            subtitle: 'Rank, achievements, and preferences',
+                            onBackToPlayHub: () => provider.selectNavTab(0),
+                            child: ProfileTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
                               isEmbedded: true,
-                            );
-                          case DashboardPanelRoute.settings:
-                            return const SettingsScreen(isEmbedded: true);
-                          case DashboardPanelRoute.home:
-                            return DesktopRightPanel(
-                              quickPlayMinutes: _quickPlayMinutes,
-                              quickPlaySide: _quickPlaySide,
-                              onMinutesChanged: (mins) =>
-                                  setState(() => _quickPlayMinutes = mins),
-                              onSideChanged: (side) =>
-                                  setState(() => _quickPlaySide = side),
-                              onStartQuickMatch: _startQuickMatch,
-                              onPlayComputer: () => _openPlayComputer(true),
-                              onPlayOnline: () => _openPlayOnline(true),
-                              onPlayLocal: () => _openPlayLocal(true),
-                            );
+                            ),
+                          ),
+                          DashboardPanelRoute.settings => _buildRightPanelPage(
+                            title: 'SETTINGS',
+                            subtitle: 'Account, security, and board options',
+                            onBackToPlayHub: () => provider.selectNavTab(0),
+                            child: const SettingsScreen(isEmbedded: true),
+                          ),
+                          DashboardPanelRoute.home => DesktopRightPanel(
+                            quickPlayMinutes: _quickPlayMinutes,
+                            quickPlaySide: _quickPlaySide,
+                            onMinutesChanged: (mins) =>
+                                setState(() => _quickPlayMinutes = mins),
+                            onSideChanged: (side) =>
+                                setState(() => _quickPlaySide = side),
+                            onStartQuickMatch: _startQuickMatch,
+                            onPlayComputer: () => _openPlayComputer(true),
+                            onPlayOnline: () => _openPlayOnline(true),
+                            onPlayLocal: () => _openPlayLocal(true),
+                          ),
+                        };
+
+                        if (provider.isMatchRunning &&
+                            provider.currentRoute != DashboardPanelRoute.home) {
+                          return Column(
+                            children: [
+                              InkWell(
+                                onTap: () => provider.selectNavTab(0),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                  color: AppColors.gold,
+                                  child: const Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'Match in progress on board',
+                                        style: TextStyle(
+                                          color: AppColors.backgroundDark,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Controls →',
+                                        style: TextStyle(
+                                          color: AppColors.backgroundDark,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Expanded(child: page),
+                            ],
+                          );
                         }
+
+                        return page;
                       },
                     ),
                   ),
@@ -713,6 +814,67 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return dashboardContent;
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildRightPanelPage({
+    required String title,
+    required String subtitle,
+    required VoidCallback onBackToPlayHub,
+    required Widget child,
+  }) {
+    return Container(
+      color: AppColors.backgroundDark,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 16, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.ivory,
+                          letterSpacing: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.ivoryMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.gold,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: onBackToPlayHub,
+                  icon: const Icon(Icons.flash_on, size: 15),
+                  label: const Text(
+                    'Play Hub',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, thickness: 1, color: AppColors.surfaceCard),
+          Expanded(child: child),
+        ],
       ),
     );
   }
@@ -753,38 +915,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildGameModes(BuildContext context, bool isWideScreen) {
-    var playVsBot = GameModeCard(
-      title: 'Play Computer',
-      subtitle: '28 Character Bots (10-2800+ Elo)',
+    final playVsBot = GameModeCard(
+      title: 'Computer',
+      subtitle: '28 Stockfish Bots',
       icon: Icons.smart_toy_outlined,
-      layout: GameModeCardLayout.standard,
+      layout: GameModeCardLayout.square,
       onTap: () => _openPlayComputer(isWideScreen),
     );
 
-    var onlineMultiplayer = GameModeCard(
-      title: 'Play Online',
-      subtitle: 'Matchmaking & rooms',
+    final onlineMultiplayer = GameModeCard(
+      title: 'Online PvP',
+      subtitle: 'Live Rooms',
       icon: Icons.public,
-      layout: GameModeCardLayout.standard,
+      layout: GameModeCardLayout.square,
       onTap: () => _openPlayOnline(isWideScreen),
     );
 
-    var passAndPlay = GameModeCard(
+    final passAndPlay = GameModeCard(
       title: 'Local Play',
       subtitle: 'Pass & Play 1v1',
       icon: Icons.people_outline,
-      layout: GameModeCardLayout.standard,
+      layout: GameModeCardLayout.square,
       onTap: () => _openPlayLocal(isWideScreen),
     );
 
-    return Column(
-      children: [
-        playVsBot,
-        const SizedBox(height: 12),
-        onlineMultiplayer,
-        const SizedBox(height: 12),
-        passAndPlay,
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: playVsBot),
+          const SizedBox(width: 8),
+          Expanded(child: onlineMultiplayer),
+          const SizedBox(width: 8),
+          Expanded(child: passAndPlay),
+        ],
+      ),
     );
   }
 }

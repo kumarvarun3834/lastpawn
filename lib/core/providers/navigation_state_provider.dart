@@ -9,6 +9,7 @@ enum DashboardPanelRoute {
   gameSetup,
   learn,
   stats,
+  recentMatches,
   profile,
   settings,
 }
@@ -80,6 +81,9 @@ class NavigationStateProvider extends ChangeNotifier {
         break;
       case 4:
         _currentRoute = DashboardPanelRoute.settings;
+        break;
+      case 5:
+        _currentRoute = DashboardPanelRoute.recentMatches;
         break;
       default:
         _currentRoute = DashboardPanelRoute.home;

@@ -4,32 +4,36 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/recent_matches_stream.dart';
 
 class RecentMatchesSection extends StatelessWidget {
-  const RecentMatchesSection({super.key});
+  final bool showHeader;
+
+  const RecentMatchesSection({super.key, this.showHeader = true});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'RECENT MATCHES',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.gold,
-                letterSpacing: 1.5,
+        if (showHeader) ...[
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'RECENT MATCHES',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.5,
+                ),
               ),
-            ),
-            Text(
-              'Last 10',
-              style: TextStyle(fontSize: 11, color: AppColors.ivoryMuted),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+              Text(
+                'Last 10',
+                style: TextStyle(fontSize: 11, color: AppColors.ivoryMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
         RecentMatchesStream(
           builder: (context, matches) {
             return Column(
