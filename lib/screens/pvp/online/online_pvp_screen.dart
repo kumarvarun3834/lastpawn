@@ -377,7 +377,9 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
             _activeRollPayload = Map<String, dynamic>.from(roll);
             _isRollingSide = true;
           }
-          board = ChessBoard();
+          if (board.moveHistory.isEmpty) {
+            board = ChessBoard();
+          }
           selectedSquare = null;
           legalMovesForSelected = [];
           _clearPremove();
@@ -605,7 +607,9 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       _friendRequestSentForMatch = false;
       _rematchOfferPending = false;
       _rematchRequestedByMe = false;
-      if (rollPayload != null) {
+      final bool awaitingRoll =
+          rollPayload != null || roomData?['status'] == 'SIDE_ROLL';
+      if (awaitingRoll) {
         _activeRollPayload = rollPayload;
         _isRollingSide = true;
         isGameActive = false;
@@ -1402,6 +1406,47 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                   myColor: myColor!,
                   onComplete: _onSideRollComplete,
                 ),
+              )
+            else if (_isRollingSide)
+              Positioned.fill(
+                child: Container(
+                  color: Colors.black.withAlpha(185),
+                  alignment: Alignment.center,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 22,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceDark,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.gold, width: 1.5),
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 34,
+                          height: 34,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                        SizedBox(height: 14),
+                        Text(
+                          'ROLLING FOR SIDES...',
+                          style: TextStyle(
+                            color: AppColors.gold,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
           ],
         ),
@@ -1557,91 +1602,447 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Identity Header Card
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceCard,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.gold.withAlpha(55)),
-                  ),
-                  child: Row(
+            child: _isSearchingRandom
+                ? _buildSearchingPanel(context)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const CircleAvatar(
-                        radius: 22,
-                        backgroundColor: AppColors.surfaceDark,
-                        child: Icon(Icons.person, color: AppColors.gold),
+                      // Identity Header Card
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.gold.withAlpha(55),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const CircleAvatar(
+                              radius: 22,
+                              backgroundColor: AppColors.surfaceDark,
+                              child: Icon(Icons.person, color: AppColors.gold),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _nameController.text.trim().isEmpty
+                                        ? 'Player'
+                                        : _nameController.text.trim(),
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  Text(
+                                    [
+                                      if (_myUsername.isNotEmpty)
+                                        _myUsername.contains('@')
+                                            ? _myUsername
+                                            : '@$_myUsername',
+                                      if (_myShortId.isNotEmpty) _myShortId,
+                                    ].join(' • '),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.ivoryMuted,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_myUid.isNotEmpty)
+                              IconButton(
+                                tooltip: 'Copy UUID',
+                                icon: const Icon(
+                                  Icons.copy,
+                                  size: 18,
+                                  color: AppColors.gold,
+                                ),
+                                onPressed: () {
+                                  Clipboard.setData(
+                                    ClipboardData(text: _myUid),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('UUID copied!'),
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
+                      const SizedBox(height: 16),
+
+                      // Time Control Loadout
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.gold.withAlpha(45),
+                          ),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _nameController.text.trim().isEmpty
-                                  ? 'Player'
-                                  : _nameController.text.trim(),
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
+                            Row(
+                              children: [
+                                const Text(
+                                  'LOADOUT',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.gold,
+                                    letterSpacing: 1.4,
+                                  ),
+                                ),
+                                const Spacer(),
+                                const Text(
+                                  'Rated',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.ivoryMuted,
+                                  ),
+                                ),
+                                Switch(
+                                  value: _isRated,
+                                  activeThumbColor: AppColors.gold,
+                                  onChanged: _isSearchingRandom
+                                      ? null
+                                      : (v) => setState(() => _isRated = v),
+                                ),
+                              ],
                             ),
-                            Text(
-                              [
-                                if (_myUsername.isNotEmpty)
-                                  _myUsername.contains('@')
-                                      ? _myUsername
-                                      : '@$_myUsername',
-                                if (_myShortId.isNotEmpty) _myShortId,
-                              ].join(' • '),
-                              style: const TextStyle(
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: _timePresets.map((preset) {
+                                final selected =
+                                    _selectedTimeControl == preset.$1;
+                                return ChoiceChip(
+                                  label: Text(preset.$1),
+                                  selected: selected,
+                                  selectedColor: AppColors.gold,
+                                  backgroundColor: AppColors.surfaceDark,
+                                  labelStyle: TextStyle(
+                                    color: selected
+                                        ? Colors.black
+                                        : Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: _isSearchingRandom
+                                      ? null
+                                      : (_) => setState(() {
+                                          _selectedTimeControl = preset.$1;
+                                          _isUntimed = preset.$2 <= 0;
+                                          whiteTimeSeconds = preset.$2;
+                                          blackTimeSeconds = preset.$2;
+                                        }),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Sides are assigned randomly by the server with a unified coin roll. White always moves first.',
+                              style: TextStyle(
                                 fontSize: 11,
                                 color: AppColors.ivoryMuted,
-                                fontFamily: 'monospace',
                               ),
                             ),
                           ],
                         ),
                       ),
-                      if (_myUid.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Copy UUID',
-                          icon: const Icon(
-                            Icons.copy,
-                            size: 18,
-                            color: AppColors.gold,
-                          ),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: _myUid));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('UUID copied!')),
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                // Time Control Loadout
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceCard,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.gold.withAlpha(45)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
+                      // Active QR / Waiting Room Card
+                      if (isWaitingForOpponent && roomId != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceCard,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: AppColors.gold,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                _qrJoinUrl != null
+                                    ? 'SCAN TO JOIN (${qrRemainingSec}s)'
+                                    : 'WAITING FOR OPPONENT',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.gold,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (_qrJoinUrl != null)
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: QrImageView(
+                                    data: _qrJoinUrl!,
+                                    version: QrVersions.auto,
+                                    size: 180,
+                                  ),
+                                ),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SelectableText(
+                                    roomId!,
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.gold,
+                                      letterSpacing: 2,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.copy,
+                                      color: AppColors.gold,
+                                      size: 18,
+                                    ),
+                                    onPressed: () {
+                                      Clipboard.setData(
+                                        ClipboardData(
+                                          text: _qrJoinUrl ?? roomId!,
+                                        ),
+                                      );
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Room link copied!'),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton.icon(
+                                icon: const Icon(Icons.close, size: 16),
+                                label: const Text('Cancel Lobby'),
+                                onPressed: () {
+                                  _qrCountdownTimer?.cancel();
+                                  _socketService.clearActiveRoom();
+                                  setState(() {
+                                    isWaitingForOpponent = false;
+                                    _qrJoinUrl = null;
+                                    roomId = null;
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else if (_isSearchingRandom) ...[
+                        _buildSearchingPanel(context),
+                      ] else ...[
+                        // Primary Action: Play Random Active Player
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _isSearchingRandom
+                                ? AppColors.surfaceCard
+                                : AppColors.gold,
+                            foregroundColor: _isSearchingRandom
+                                ? AppColors.gold
+                                : Colors.black,
+                            side: _isSearchingRandom
+                                ? const BorderSide(color: AppColors.gold)
+                                : BorderSide.none,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: _isSearchingRandom
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.gold,
+                                  ),
+                                )
+                              : const Icon(Icons.shuffle),
+                          label: Text(
+                            _isSearchingRandom
+                                ? 'SEARCHING (${_searchElapsedSeconds}s) • TAP TO CANCEL'
+                                : 'PLAY RANDOM ($_selectedTimeControl)',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: _isSearchingRandom
+                              ? () => _stopRandomSearch(cancelServer: true)
+                              : _startRandomSearch,
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Secondary Actions: QR Match & Classic Room Code
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.gold,
+                                  side: const BorderSide(color: AppColors.gold),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: _isCreatingQr
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.gold,
+                                        ),
+                                      )
+                                    : const Icon(Icons.qr_code_2),
+                                label: const Text(
+                                  'HOST QR MATCH',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                onPressed: _isCreatingQr
+                                    ? null
+                                    : _createQrLobby,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.ivoryMuted,
+                                  side: BorderSide(
+                                    color: AppColors.ivoryMuted.withAlpha(90),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.add_box_outlined),
+                                label: const Text(
+                                  'ROOM CODE',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  final idToken = await FirebaseHelper()
+                                      .getIdToken();
+                                  _socketService.createRoom(
+                                    displayName: _nameController.text.trim(),
+                                    timeControl: _selectedTimeControl,
+                                    isRated: _isRated,
+                                    idToken: idToken,
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Join by QR link or Room Code
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _joinCodeController,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: 'PAWN-123456 or QR link',
+                                  hintStyle: TextStyle(
+                                    color: AppColors.ivoryMuted.withAlpha(110),
+                                  ),
+                                  prefixIcon: const Icon(
+                                    Icons.qr_code_scanner,
+                                    color: AppColors.gold,
+                                    size: 20,
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
+                                  ),
+                                  filled: true,
+                                  fillColor: AppColors.surfaceCard,
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(
+                                      color: AppColors.gold.withAlpha(65),
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.gold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.gold,
+                                foregroundColor: Colors.black,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () =>
+                                  _joinByCodeOrQrLink(_joinCodeController.text),
+                              child: const Text(
+                                'JOIN',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        // Online Friends quick challenge strip
+                        if (onlineFriends.isNotEmpty) ...[
+                          const SizedBox(height: 20),
                           const Text(
-                            'LOADOUT',
+                            'ONLINE FRIENDS',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -1649,370 +2050,43 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                               letterSpacing: 1.4,
                             ),
                           ),
-                          const Spacer(),
-                          const Text(
-                            'Rated',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.ivoryMuted,
-                            ),
-                          ),
-                          Switch(
-                            value: _isRated,
-                            activeThumbColor: AppColors.gold,
-                            onChanged: _isSearchingRandom
-                                ? null
-                                : (v) => setState(() => _isRated = v),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: _timePresets.map((preset) {
-                          final selected = _selectedTimeControl == preset.$1;
-                          return ChoiceChip(
-                            label: Text(preset.$1),
-                            selected: selected,
-                            selectedColor: AppColors.gold,
-                            backgroundColor: AppColors.surfaceDark,
-                            labelStyle: TextStyle(
-                              color: selected ? Colors.black : Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                            onSelected: _isSearchingRandom
-                                ? null
-                                : (_) => setState(() {
-                                    _selectedTimeControl = preset.$1;
-                                    _isUntimed = preset.$2 <= 0;
-                                    whiteTimeSeconds = preset.$2;
-                                    blackTimeSeconds = preset.$2;
-                                  }),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Sides are assigned randomly by the server with a unified coin roll. White always moves first.',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppColors.ivoryMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Active QR / Waiting Room Card
-                if (isWaitingForOpponent && roomId != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceCard,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.gold, width: 1.5),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          _qrJoinUrl != null
-                              ? 'SCAN TO JOIN (${qrRemainingSec}s)'
-                              : 'WAITING FOR OPPONENT',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.gold,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_qrJoinUrl != null)
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: QrImageView(
-                              data: _qrJoinUrl!,
-                              version: QrVersions.auto,
-                              size: 180,
-                            ),
-                          ),
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SelectableText(
-                              roomId!,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.gold,
-                                letterSpacing: 2,
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.copy,
-                                color: AppColors.gold,
-                                size: 18,
-                              ),
-                              onPressed: () {
-                                Clipboard.setData(
-                                  ClipboardData(text: _qrJoinUrl ?? roomId!),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Room link copied!'),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 62,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: onlineFriends.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 8),
+                              itemBuilder: (context, idx) {
+                                final f = onlineFriends[idx];
+                                return ActionChip(
+                                  backgroundColor: AppColors.surfaceCard,
+                                  side: BorderSide(
+                                    color: AppColors.success.withAlpha(110),
                                   ),
+                                  avatar: const Icon(
+                                    Icons.circle,
+                                    color: AppColors.success,
+                                    size: 10,
+                                  ),
+                                  label: Text(
+                                    '${f.name} • Challenge',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      _sendInviteToFriend(f.uid, f.name),
                                 );
                               },
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          icon: const Icon(Icons.close, size: 16),
-                          label: const Text('Cancel Lobby'),
-                          onPressed: () {
-                            _qrCountdownTimer?.cancel();
-                            _socketService.clearActiveRoom();
-                            setState(() {
-                              isWaitingForOpponent = false;
-                              _qrJoinUrl = null;
-                              roomId = null;
-                            });
-                          },
-                        ),
+                          ),
+                        ],
                       ],
-                    ),
-                  ),
-                ] else if (_isSearchingRandom) ...[
-                  _buildSearchingPanel(context),
-                ] else ...[
-                  // Primary Action: Play Random Active Player
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _isSearchingRandom
-                          ? AppColors.surfaceCard
-                          : AppColors.gold,
-                      foregroundColor: _isSearchingRandom
-                          ? AppColors.gold
-                          : Colors.black,
-                      side: _isSearchingRandom
-                          ? const BorderSide(color: AppColors.gold)
-                          : BorderSide.none,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: _isSearchingRandom
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.gold,
-                            ),
-                          )
-                        : const Icon(Icons.shuffle),
-                    label: Text(
-                      _isSearchingRandom
-                          ? 'SEARCHING (${_searchElapsedSeconds}s) • TAP TO CANCEL'
-                          : 'PLAY RANDOM ($_selectedTimeControl)',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    onPressed: _isSearchingRandom
-                        ? () => _stopRandomSearch(cancelServer: true)
-                        : _startRandomSearch,
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Secondary Actions: QR Match & Classic Room Code
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.gold,
-                            side: const BorderSide(color: AppColors.gold),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: _isCreatingQr
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.gold,
-                                  ),
-                                )
-                              : const Icon(Icons.qr_code_2),
-                          label: const Text(
-                            'HOST QR MATCH',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                          onPressed: _isCreatingQr ? null : _createQrLobby,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.ivoryMuted,
-                            side: BorderSide(
-                              color: AppColors.ivoryMuted.withAlpha(90),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: const Icon(Icons.add_box_outlined),
-                          label: const Text(
-                            'ROOM CODE',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                          onPressed: () async {
-                            final idToken = await FirebaseHelper().getIdToken();
-                            _socketService.createRoom(
-                              displayName: _nameController.text.trim(),
-                              timeControl: _selectedTimeControl,
-                              isRated: _isRated,
-                              idToken: idToken,
-                            );
-                          },
-                        ),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-
-                  // Join by QR link or Room Code
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _joinCodeController,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'PAWN-123456 or QR link',
-                            hintStyle: TextStyle(
-                              color: AppColors.ivoryMuted.withAlpha(110),
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.qr_code_scanner,
-                              color: AppColors.gold,
-                              size: 20,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                            filled: true,
-                            fillColor: AppColors.surfaceCard,
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: AppColors.gold.withAlpha(65),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(
-                                color: AppColors.gold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.gold,
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: () =>
-                            _joinByCodeOrQrLink(_joinCodeController.text),
-                        child: const Text(
-                          'JOIN',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // Online Friends quick challenge strip
-                  if (onlineFriends.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    const Text(
-                      'ONLINE FRIENDS',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.gold,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 62,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: onlineFriends.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, idx) {
-                          final f = onlineFriends[idx];
-                          return ActionChip(
-                            backgroundColor: AppColors.surfaceCard,
-                            side: BorderSide(
-                              color: AppColors.success.withAlpha(110),
-                            ),
-                            avatar: const Icon(
-                              Icons.circle,
-                              color: AppColors.success,
-                              size: 10,
-                            ),
-                            label: Text(
-                              '${f.name} • Challenge',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                              ),
-                            ),
-                            onPressed: () => _sendInviteToFriend(f.uid, f.name),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ],
-              ],
-            ),
           ),
         ),
       ),

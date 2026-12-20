@@ -160,6 +160,28 @@ class _GameSetupModalState extends State<GameSetupModal> {
     final timeSeconds = _selectedTimeMinutes * 60;
     final bool isWide = MediaQuery.of(context).size.width >= 800;
 
+    // Online PvP always launches OnlinePvPScreen (searching -> side roll -> live board)
+    // so it never falls through into the dashboard's local Pass & Play board.
+    if (widget.mode == GameModeType.online) {
+      final navigator = Navigator.of(context);
+      if (!widget.isEmbedded && navigator.canPop()) {
+        navigator.pop();
+      }
+      navigator.push(
+        MaterialPageRoute(
+          builder: (context) => OnlinePvPScreen(
+            initialTimeSeconds: timeSeconds,
+            preferredColor: _selectedSide == SideOption.random
+                ? null
+                : resolvedColor,
+            isRated: _isRated,
+            autoStartSearch: true,
+          ),
+        ),
+      );
+      return;
+    }
+
     if (widget.isEmbedded || isWide) {
       NavigationStateProvider().startMatch(
         mode: widget.mode,
