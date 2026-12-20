@@ -13,3 +13,7 @@ services:
         value: "7860"
       - key: SECRET_KEY
         generateValue: true
+      - key: FIREBASE_PROJECT_ID
+        value: lastpawn
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false

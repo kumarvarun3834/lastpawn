@@ -4,5 +4,10 @@ tests/
 .pytest_cache/
 fly.toml
 .env
+.env.*
+*-firebase-adminsdk-*.json
+*service-account*.json
+*serviceAccount*.json
+firebase-credentials*.json
 README.md
 .git/

@@ -4,3 +4,4 @@ flask-socketio>=5.3.6
 simple-websocket>=1.0.0
 gunicorn>=21.2.0
 python-chess>=1.999
+firebase-admin>=6.5.0

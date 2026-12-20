@@ -285,3 +285,34 @@ curl -s -X POST "$BASE/api/v1/analyze" \
 | `dockerDesktopLinuxEngine` not found on Windows | Docker Desktop isn't started | Start Docker Desktop before running `docker build` / `docker push`. |
 | PvP rooms disappear between requests | Multiple Gunicorn workers running | Keep `-w 1` in `Dockerfile` (scale with `--threads`, not workers, until Redis/shared room state is added). |
 | `SECRET_KEY` missing warnings | Env var not set on host | Set a random 64-hex `SECRET_KEY` via provider secrets/variables (do not commit it). |
+
+---
+
+## 9. Firebase Admin SDK & Secure Secrets
+
+`backend/firebase_admin_service.py` loads credentials in priority order (never commit JSON keys or `.env`):
+1. `FIREBASE_SERVICE_ACCOUNT_JSON` (raw single-line JSON — recommended for cloud hosts)
+2. `FIREBASE_SERVICE_ACCOUNT_BASE64` (base64-encoded JSON — safest in shells that escape quotes/newlines)
+3. `FIREBASE_SERVICE_ACCOUNT_PATH` (local JSON path outside git)
+4. `GOOGLE_APPLICATION_CREDENTIALS` (standard Google ADC path)
+
+### Generate Key
+1. Open **Firebase Console → `lastpawn` → Project settings → Service accounts**.
+2. Click **Generate new private key** and save it **outside** the repo (or in a gitignored path such as `backend/firebase-service-account.json`).
+
+### Set Secrets Securely (PowerShell — never echoed into git)
+```powershell
+$keyPath = "C:\path\to\lastpawn-firebase-adminsdk.json"
+$b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($keyPath))
+
+# 1. Fly.io
+flyctl secrets set FIREBASE_PROJECT_ID=lastpawn FIREBASE_SERVICE_ACCOUNT_BASE64="$b64" -a lastpawn-api
+
+# 2. Railway (linked to project/service)
+railway variables --set "FIREBASE_PROJECT_ID=lastpawn" --set "FIREBASE_SERVICE_ACCOUNT_BASE64=$b64"
+
+# 3. Render Dashboard (or render env-var update)
+# Add env var: FIREBASE_SERVICE_ACCOUNT_BASE64 = <paste $b64> (marked secret in render.yaml as sync: false)
+```
+
+> **Note:** After configuring keys, verify via `GET /health` → `"firebase": { "enabled": true, "projectId": "lastpawn", "credentialSource": "env:FIREBASE_SERVICE_ACCOUNT_BASE64" }` (no key material is ever exposed). Delete the local downloaded JSON once stored in your password manager/cloud secrets.
