@@ -31,7 +31,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 900),
     );
 
     _logoScale = Tween<double>(begin: 0.6, end: 1.0).animate(
@@ -74,7 +74,7 @@ class _SplashScreenState extends State<SplashScreen>
     FirebaseHelper().ensureAuthenticated();
 
     // Launch AuthScreen ONLY on 1st time start; subsequent launches go directly to MainNavigationScreen
-    Timer(const Duration(milliseconds: 2600), () async {
+    Timer(const Duration(milliseconds: 1200), () async {
       if (!mounted) return;
 
       final prefs = await SharedPreferences.getInstance();
@@ -169,29 +169,6 @@ class _SplashScreenState extends State<SplashScreen>
                           letterSpacing: 4.0,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceCard.withAlpha(120),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.gold.withAlpha(40),
-                          ),
-                        ),
-                        child: const Text(
-                          'REAL-TIME CHESS PLATFORM',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ivoryMuted,
-                            letterSpacing: 2.0,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -217,16 +194,7 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'v1.0.0 • Stockfish UCI Engine',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.ivoryMuted,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
                   ],
                 ),
               ),

@@ -222,9 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _isEngineInitializing = true;
       _showPreflightOverlay = true;
       _showManualPreflightActions = false;
-      _preflightState = const BotPreflightState(
-        statusNote: 'Starting pre-game checks...',
-      );
+      _preflightState = const BotPreflightState(statusNote: 'Starting...');
     });
 
     final result = await _apiService.runBotPreflight(
@@ -245,8 +243,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    await Future.delayed(const Duration(milliseconds: 450));
-    if (!mounted || epoch != _matchEpoch || !nav.isMatchRunning) return;
     _finishDesktopPreflight(epoch: epoch);
   }
 
@@ -943,14 +939,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 statusQuote = _preflightState.statusNote;
               } else if (_isTimeout) {
                 statusQuote = _timeoutLoserColor == opponentColor
-                    ? '$botLabel ran out of time!'
-                    : 'Your clock reached 00:00.';
+                    ? 'Time out'
+                    : 'Out of time';
               } else if (_isBotCalculating) {
-                statusQuote = '$botLabel is calculating...';
+                statusQuote = 'Thinking...';
               } else if (_preflightState.usingLocalFallback && isBotMatch) {
-                statusQuote = 'Offline fallback engine active.';
+                statusQuote = 'Offline';
               } else {
-                statusQuote = 'Match in progress. Stay focused!';
+                statusQuote = activeBoard.currentTurn == playerColor
+                    ? 'Your move'
+                    : 'Waiting...';
               }
 
               return Row(
@@ -1102,9 +1100,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ),
                           DashboardPanelRoute.puzzles => _buildRightPanelPage(
-                            title: 'PUZZLE MAP',
-                            subtitle:
-                                'Conquer 18 tactical stages across 3 zones',
+                            title: 'PUZZLES',
+                            subtitle: 'Endless tactics & stage map',
                             onBackToPlayHub: () => provider.selectNavTab(0),
                             child: PuzzlesMapScreen(
                               isEmbedded: true,

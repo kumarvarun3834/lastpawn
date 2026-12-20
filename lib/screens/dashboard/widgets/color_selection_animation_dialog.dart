@@ -54,16 +54,16 @@ class _ColorSelectionAnimationDialogState
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 900),
     )..repeat();
 
-    Timer(const Duration(milliseconds: 1800), () {
+    Timer(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       setState(() {
         _isResolved = true;
         _controller.stop();
       });
-      Timer(const Duration(milliseconds: 800), () {
+      Timer(const Duration(milliseconds: 350), () {
         if (!mounted) return;
         Navigator.pop(context);
         widget.onComplete();
@@ -86,20 +86,10 @@ class _ColorSelectionAnimationDialogState
         side: const BorderSide(color: AppColors.gold, width: 2),
       ),
       content: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24.0),
+        padding: const EdgeInsets.symmetric(vertical: 16.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'DETERMINING SIDE',
-              style: TextStyle(
-                color: AppColors.gold,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                letterSpacing: 2.0,
-              ),
-            ),
-            const SizedBox(height: 32),
             AnimatedBuilder(
               animation: _controller,
               builder: (context, child) {
@@ -143,11 +133,11 @@ class _ColorSelectionAnimationDialogState
                 );
               },
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 18),
             Text(
               _isResolved
-                  ? 'You are playing as ${_resolvedColor.toUpperCase()}!'
-                  : 'Spinning for color...',
+                  ? (_resolvedColor == 'white' ? 'White' : 'Black')
+                  : '...',
               style: TextStyle(
                 color: _isResolved ? AppColors.gold : AppColors.ivoryMuted,
                 fontWeight: FontWeight.bold,

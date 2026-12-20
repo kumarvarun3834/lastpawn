@@ -32,7 +32,7 @@ class BotPreflightState {
     this.stockfishAvailable = false,
     this.usingLocalFallback = false,
     this.latencyMs,
-    this.statusNote = 'Preparing system checks...',
+    this.statusNote = 'Starting...',
     this.warmedOpeningMove,
   });
 
@@ -107,7 +107,7 @@ class ChessApiService {
   }) async {
     var state = const BotPreflightState(
       boardEngine: BotCheckState.checking,
-      statusNote: 'Verifying board rules engine...',
+      statusNote: 'Starting...',
     );
     onProgress(state);
 
@@ -123,9 +123,7 @@ class ChessApiService {
     state = state.copyWith(
       boardEngine: boardOk ? BotCheckState.ok : BotCheckState.failed,
       serverHealth: BotCheckState.checking,
-      statusNote: boardOk
-          ? 'Checking Stockfish backend health...'
-          : 'Board rules engine failed sanity check.',
+      statusNote: boardOk ? 'Connecting...' : 'Board failed to initialize.',
     );
     onProgress(state);
 
@@ -179,9 +177,7 @@ class ChessApiService {
       stockfishAvailable: stockfishAvailable,
       latencyMs: healthLatencyMs,
       botWarmup: BotCheckState.checking,
-      statusNote: remoteHealthy
-          ? 'Waking up ${botId != null && botId.isNotEmpty ? botId.toUpperCase() : difficulty.toUpperCase()} bot...'
-          : 'Server unreachable — warming local fallback engine...',
+      statusNote: remoteHealthy ? 'Starting...' : 'Offline — starting local...',
     );
     onProgress(state);
 
@@ -217,7 +213,7 @@ class ChessApiService {
       latencyMs: warmupSw.elapsedMilliseconds,
       warmedOpeningMove: warmupMove,
       matchSync: BotCheckState.checking,
-      statusNote: 'Checking match history sync...',
+      statusNote: 'Almost ready...',
     );
     onProgress(state);
 
@@ -230,9 +226,7 @@ class ChessApiService {
       debugPrint('[Preflight] Auth check skipped: $e');
     }
 
-    final finalStatusNote = usingLocalFallback
-        ? 'Offline mode active — ready with Local Engine'
-        : 'All systems ready (${warmupSw.elapsedMilliseconds}ms)';
+    final finalStatusNote = usingLocalFallback ? 'Offline mode' : 'Ready';
 
     state = state.copyWith(
       matchSync: syncReady ? BotCheckState.ok : BotCheckState.warn,
