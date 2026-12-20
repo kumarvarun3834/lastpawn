@@ -20,6 +20,7 @@ import '../pvp/online/online_pvp_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_tab_screen.dart';
 import 'widgets/color_selection_animation_dialog.dart';
+import 'widgets/desktop_right_panel.dart';
 import 'widgets/game_mode_card.dart';
 import 'widgets/game_setup_modal.dart';
 import 'widgets/quick_access_section.dart';
@@ -589,6 +590,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ? 'CHECKMATE! $winnerName WINS 🏆'
                           : 'STALEMATE! DRAW 🤝',
                       hideGameOverOverlay: _hideGameOverOverlay,
+                      showSideMoveLogWhenWide: false,
+                      showBottomMoveTicker: !isMatch,
                       onSquareTapped: _onPreviewSquareTapped,
                       onSelectMove: _onSelectMoveIndex,
                       onStepBack: _onStepBack,
@@ -672,19 +675,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           case DashboardPanelRoute.learn:
                             return LearnTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
+                              isEmbedded: true,
                             );
                           case DashboardPanelRoute.stats:
                             return StatsTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
+                              isEmbedded: true,
                             );
                           case DashboardPanelRoute.profile:
                             return ProfileTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
+                              isEmbedded: true,
                             );
                           case DashboardPanelRoute.settings:
-                            return const SettingsScreen();
+                            return const SettingsScreen(isEmbedded: true);
                           case DashboardPanelRoute.home:
-                            return dashboardContent;
+                            return DesktopRightPanel(
+                              quickPlayMinutes: _quickPlayMinutes,
+                              quickPlaySide: _quickPlaySide,
+                              onMinutesChanged: (mins) =>
+                                  setState(() => _quickPlayMinutes = mins),
+                              onSideChanged: (side) =>
+                                  setState(() => _quickPlaySide = side),
+                              onStartQuickMatch: _startQuickMatch,
+                              onPlayComputer: () => _openPlayComputer(true),
+                              onPlayOnline: () => _openPlayOnline(true),
+                              onPlayLocal: () => _openPlayLocal(true),
+                            );
                         }
                       },
                     ),
@@ -700,26 +717,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  void _openPlayComputer(bool isWideScreen) {
+    if (FirebaseHelper().isAnonymous) {
+      AuthPromptDialog.show(context, 'Stockfish AI Computer');
+      return;
+    }
+    if (isWideScreen) {
+      NavigationStateProvider().navigateToBotRoster();
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const BotRosterScreen()),
+      );
+    }
+  }
+
+  void _openPlayOnline(bool isWideScreen) {
+    if (FirebaseHelper().isAnonymous) {
+      AuthPromptDialog.show(context, 'Online Multiplayer');
+      return;
+    }
+    if (isWideScreen) {
+      NavigationStateProvider().openGameSetup(GameModeType.online);
+    } else {
+      GameSetupModal.show(context, GameModeType.online);
+    }
+  }
+
+  void _openPlayLocal(bool isWideScreen) {
+    if (isWideScreen) {
+      NavigationStateProvider().openGameSetup(GameModeType.local);
+    } else {
+      GameSetupModal.show(context, GameModeType.local);
+    }
+  }
+
   Widget _buildGameModes(BuildContext context, bool isWideScreen) {
     var playVsBot = GameModeCard(
       title: 'Play Computer',
       subtitle: '28 Character Bots (10-2800+ Elo)',
       icon: Icons.smart_toy_outlined,
       layout: GameModeCardLayout.standard,
-      onTap: () {
-        if (FirebaseHelper().isAnonymous) {
-          AuthPromptDialog.show(context, 'Stockfish AI Computer');
-        } else {
-          if (isWideScreen) {
-            NavigationStateProvider().navigateToBotRoster();
-          } else {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const BotRosterScreen()),
-            );
-          }
-        }
-      },
+      onTap: () => _openPlayComputer(isWideScreen),
     );
 
     var onlineMultiplayer = GameModeCard(
@@ -727,17 +766,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       subtitle: 'Matchmaking & rooms',
       icon: Icons.public,
       layout: GameModeCardLayout.standard,
-      onTap: () {
-        if (FirebaseHelper().isAnonymous) {
-          AuthPromptDialog.show(context, 'Online Multiplayer');
-        } else {
-          if (isWideScreen) {
-            NavigationStateProvider().openGameSetup(GameModeType.online);
-          } else {
-            GameSetupModal.show(context, GameModeType.online);
-          }
-        }
-      },
+      onTap: () => _openPlayOnline(isWideScreen),
     );
 
     var passAndPlay = GameModeCard(
@@ -745,13 +774,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       subtitle: 'Pass & Play 1v1',
       icon: Icons.people_outline,
       layout: GameModeCardLayout.standard,
-      onTap: () {
-        if (isWideScreen) {
-          NavigationStateProvider().openGameSetup(GameModeType.local);
-        } else {
-          GameSetupModal.show(context, GameModeType.local);
-        }
-      },
+      onTap: () => _openPlayLocal(isWideScreen),
     );
 
     return Column(

@@ -225,78 +225,88 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     required String title,
     required String subtitle,
   }) {
-    final bool isSelected = _currentIndex == index;
+    final navProvider = NavigationStateProvider();
+    return ListenableBuilder(
+      listenable: navProvider,
+      builder: (context, _) {
+        final bool isSelected = navProvider.activeNavIndex == index;
 
-    return InkWell(
-      onTap: () {
-        debugPrint('[DEV CLICK] Desktop Sidebar item clicked: $title ($index)');
-        setState(() => _currentIndex = index);
-        NavigationStateProvider().selectNavTab(index);
-      },
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.gold.withAlpha(30) : Colors.transparent,
+        return InkWell(
+          onTap: () {
+            debugPrint(
+              '[DEV CLICK] Desktop Sidebar item clicked: $title ($index)',
+            );
+            setState(() => _currentIndex = index);
+            navProvider.selectNavTab(index);
+          },
           borderRadius: BorderRadius.circular(14),
-          border: isSelected
-              ? Border.all(color: AppColors.gold.withAlpha(100), width: 1)
-              : null,
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.gold.withAlpha(40)
-                    : AppColors.surfaceCard,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                isSelected ? activeIcon : icon,
-                color: isSelected ? AppColors.gold : AppColors.ivoryMuted,
-                size: 20,
-              ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? AppColors.gold.withAlpha(30)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              border: isSelected
+                  ? Border.all(color: AppColors.gold.withAlpha(100), width: 1)
+                  : null,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: isSelected ? AppColors.gold : AppColors.ivory,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      fontSize: 13,
-                    ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.gold.withAlpha(40)
+                        : AppColors.surfaceCard,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: AppColors.ivoryMuted,
-                      fontSize: 10,
-                    ),
+                  child: Icon(
+                    isSelected ? activeIcon : icon,
+                    color: isSelected ? AppColors.gold : AppColors.ivoryMuted,
+                    size: 20,
                   ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: AppColors.gold,
-                  shape: BoxShape.circle,
                 ),
-              ),
-          ],
-        ),
-      ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: isSelected ? AppColors.gold : AppColors.ivory,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          color: AppColors.ivoryMuted,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isSelected)
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: AppColors.gold,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -7,7 +7,9 @@ import '../admin/admin_panel_screen.dart';
 import '../auth/auth_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final bool isEmbedded;
+
+  const SettingsScreen({super.key, this.isEmbedded = false});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -26,7 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
-      appBar: isDesktop
+      appBar: (isDesktop || widget.isEmbedded)
           ? null
           : AppBar(
               toolbarHeight: 44,

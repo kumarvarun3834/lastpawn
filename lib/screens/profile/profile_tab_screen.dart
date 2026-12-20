@@ -10,8 +10,13 @@ import '../auth/auth_screen.dart';
 
 class ProfileTabScreen extends StatefulWidget {
   final VoidCallback? onOpenDrawer;
+  final bool isEmbedded;
 
-  const ProfileTabScreen({super.key, this.onOpenDrawer});
+  const ProfileTabScreen({
+    super.key,
+    this.onOpenDrawer,
+    this.isEmbedded = false,
+  });
 
   @override
   State<ProfileTabScreen> createState() => _ProfileTabScreenState();
@@ -215,7 +220,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
     final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
-      appBar: isDesktop
+      appBar: (isDesktop || widget.isEmbedded)
           ? null
           : AppBar(
               toolbarHeight: 44,

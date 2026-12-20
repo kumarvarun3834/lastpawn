@@ -4,15 +4,16 @@ import '../../core/theme/app_colors.dart';
 
 class LearnTabScreen extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
+  final bool isEmbedded;
 
-  const LearnTabScreen({super.key, this.onOpenDrawer});
+  const LearnTabScreen({super.key, this.onOpenDrawer, this.isEmbedded = false});
 
   @override
   Widget build(BuildContext context) {
     final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
-      appBar: isDesktop
+      appBar: (isDesktop || isEmbedded)
           ? null
           : AppBar(
               toolbarHeight: 44,

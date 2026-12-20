@@ -11,6 +11,7 @@ class PlayerHeaderWidget extends StatelessWidget {
   final String? playerName;
   final bool isWinner;
   final bool isLoser;
+  final bool compact;
 
   const PlayerHeaderWidget({
     super.key,
@@ -21,6 +22,7 @@ class PlayerHeaderWidget extends StatelessWidget {
     this.playerName,
     this.isWinner = false,
     this.isLoser = false,
+    this.compact = false,
   });
 
   String _formatTime(int totalSeconds) {
@@ -65,11 +67,17 @@ class PlayerHeaderWidget extends StatelessWidget {
               : null);
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      margin: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 16,
+        vertical: compact ? 2 : 6,
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 16,
+        vertical: compact ? 5 : 10,
+      ),
       decoration: BoxDecoration(
         color: isActive ? AppColors.surfaceCard : AppColors.surfaceDark,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(compact ? 10 : 14),
         border: Border.all(color: borderColor, width: borderWidth),
         boxShadow: boxShadow,
       ),
@@ -79,14 +87,14 @@ class PlayerHeaderWidget extends StatelessWidget {
             backgroundColor: isWhite
                 ? AppColors.ivory
                 : AppColors.backgroundDark,
-            radius: 18,
+            radius: compact ? 14 : 18,
             child: Icon(
               avatarIcon,
               color: isWhite ? Colors.black : AppColors.gold,
-              size: 22,
+              size: compact ? 17 : 22,
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: compact ? 8 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

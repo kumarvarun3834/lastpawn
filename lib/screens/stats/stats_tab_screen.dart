@@ -9,15 +9,16 @@ import '../../core/widgets/recent_matches_stream.dart';
 
 class StatsTabScreen extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
+  final bool isEmbedded;
 
-  const StatsTabScreen({super.key, this.onOpenDrawer});
+  const StatsTabScreen({super.key, this.onOpenDrawer, this.isEmbedded = false});
 
   @override
   Widget build(BuildContext context) {
     final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
-      appBar: isDesktop
+      appBar: (isDesktop || isEmbedded)
           ? null
           : AppBar(
               toolbarHeight: 44,
@@ -46,7 +47,8 @@ class StatsTabScreen extends StatelessWidget {
             final isWide = constraints.maxWidth >= 800;
             final contentWidth = isWide ? 1000.0 : constraints.maxWidth;
 
-            return Center(
+            return Align(
+              alignment: Alignment.topCenter,
               child: SizedBox(
                 width: contentWidth,
                 child: SingleChildScrollView(
