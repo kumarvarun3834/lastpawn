@@ -1,0 +1,6 @@
+Chess piece SVG set: RhosGFX (via lichess-org/lila public/piece/rhosgfx)
+Author: RhosGFX (https://rhosgfx.itch.io/)
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No copyright restrictions. Free for personal and commercial use, modification, and redistribution without attribution.

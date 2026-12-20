@@ -242,13 +242,14 @@ def register_socket_handlers(socketio) -> None:
         data = data if isinstance(data, dict) else {}
         room_id = data.get("roomId")
         move_str = data.get("san") or data.get("uci")
+        is_premove = bool(data.get("isPremove"))
 
         room = ROOM_MANAGER.get_room(room_id)
         if not room:
             emit("ERROR", {"code": "ROOM_NOT_FOUND", "message": "Room not found."})
             return
 
-        res = room.make_move(request.sid, move_str)
+        res = room.make_move(request.sid, move_str, is_premove=is_premove)
         if "error" in res:
             if res["error"] == "TIME_EXPIRED" and "timeoutResult" in res:
                 tr = res["timeoutResult"]

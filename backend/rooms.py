@@ -132,8 +132,8 @@ class GameRoom:
         guest_uid: Optional[str] = None,
         guest_elo: int = 0,
         randomize_colors: bool = False,
-        roll_delay_ms: int = 1800,
-        start_grace_ms: int = 700,
+        roll_delay_ms: int = 2500,
+        start_grace_ms: int = 800,
     ) -> bool:
         with self.lock:
             if self.status != "LOBBY" or self.guest_sid is not None:
@@ -170,8 +170,8 @@ class GameRoom:
     def _assign_colors_locked(
         self,
         host_is_white: bool,
-        roll_delay_ms: int = 1800,
-        start_grace_ms: int = 700,
+        roll_delay_ms: int = 2500,
+        start_grace_ms: int = 800,
     ) -> Dict[str, Any]:
         if host_is_white:
             self.white_sid = self.host_sid
@@ -407,7 +407,12 @@ class GameRoom:
                 }
             return None
 
-    def make_move(self, sender_sid: str, san_or_uci: str) -> Dict[str, Any]:
+    def make_move(
+        self,
+        sender_sid: str,
+        san_or_uci: str,
+        is_premove: bool = False,
+    ) -> Dict[str, Any]:
         """Validates move, updates authoritative clocks, executes move, returns payload."""
         with self.lock:
             if self.status != "ACTIVE":
@@ -456,6 +461,9 @@ class GameRoom:
                 # Start ticking after the very first move so players never lose time to roll animation
                 if self.last_turn_ts_ms is not None:
                     elapsed = max(0, now_ms - self.last_turn_ts_ms)
+                    # Honor instant premoves with 0ms deducted (capped to tight RTT window).
+                    if is_premove and elapsed <= 1500:
+                        elapsed = 0
                     if is_white_turn:
                         self.white_time_ms = max(0, self.white_time_ms - elapsed) + self.increment_ms
                     else:
@@ -573,7 +581,7 @@ class GameRoom:
             self.last_activity = time.time()
             return {"status": "SUCCESS", "offeredBy": color}
 
-    def accept_rematch(self, sender_sid: str, roll_delay_ms: int = 1200) -> Dict[str, Any]:
+    def accept_rematch(self, sender_sid: str, roll_delay_ms: int = 2200) -> Dict[str, Any]:
         with self.lock:
             if self.status != "COMPLETED":
                 return {"error": "GAME_NOT_COMPLETED", "message": "Match is still active."}
@@ -605,7 +613,7 @@ class GameRoom:
             roll = self._assign_colors_locked(
                 host_is_white=not prev_white_is_host,
                 roll_delay_ms=roll_delay_ms,
-                start_grace_ms=500,
+                start_grace_ms=800,
             )
             return {
                 "status": "ACCEPTED",

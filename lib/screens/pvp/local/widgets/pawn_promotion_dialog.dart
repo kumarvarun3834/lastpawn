@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/engine/models/piece.dart';
@@ -22,22 +23,22 @@ class PawnPromotionDialog extends StatelessWidget {
       (
         PieceType.queen,
         'Queen',
-        Piece(type: PieceType.queen, color: color).symbol,
+        Piece(type: PieceType.queen, color: color).assetPath,
       ),
       (
         PieceType.rook,
         'Rook',
-        Piece(type: PieceType.rook, color: color).symbol,
+        Piece(type: PieceType.rook, color: color).assetPath,
       ),
       (
         PieceType.bishop,
         'Bishop',
-        Piece(type: PieceType.bishop, color: color).symbol,
+        Piece(type: PieceType.bishop, color: color).assetPath,
       ),
       (
         PieceType.knight,
         'Knight',
-        Piece(type: PieceType.knight, color: color).symbol,
+        Piece(type: PieceType.knight, color: color).assetPath,
       ),
     ];
 
@@ -70,7 +71,7 @@ class PawnPromotionDialog extends StatelessWidget {
             children: pieces.map((item) {
               final type = item.$1;
               final name = item.$2;
-              final symbol = item.$3;
+              final assetPath = item.$3;
 
               return InkWell(
                 onTap: () {
@@ -91,14 +92,11 @@ class PawnPromotionDialog extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        symbol,
-                        style: TextStyle(
-                          fontSize: 32,
-                          color: color == PieceColor.white
-                              ? AppColors.ivory
-                              : Colors.grey.shade400,
-                        ),
+                      SvgPicture.asset(
+                        assetPath,
+                        width: 36,
+                        height: 36,
+                        fit: BoxFit.contain,
                       ),
                       const SizedBox(height: 4),
                       Text(

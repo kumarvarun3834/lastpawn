@@ -16,6 +16,8 @@ import '../../../../core/services/pvp_socket_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/game_view_template_widget.dart';
 import '../../auth/widgets/auth_prompt_dialog.dart';
+import '../../bot/bot_roster_screen.dart';
+import '../../bot/bot_screen.dart';
 import '../local/widgets/pawn_promotion_dialog.dart';
 import 'widgets/unified_side_roll_overlay.dart';
 
@@ -23,6 +25,7 @@ class OnlinePvPScreen extends StatefulWidget {
   final int initialTimeSeconds;
   final PieceColor? preferredColor;
   final bool isRated;
+  final bool autoStartSearch;
 
   // Pre-matched entry params (used when accepting a friend invite or resuming)
   final String? initialRoomId;
@@ -36,6 +39,7 @@ class OnlinePvPScreen extends StatefulWidget {
     this.initialTimeSeconds = 600,
     this.preferredColor,
     this.isRated = true,
+    this.autoStartSearch = false,
     this.initialRoomId,
     this.initialPlayerToken,
     this.initialAssignedColor,
@@ -69,10 +73,16 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   BoardSquare? selectedSquare;
   List<ChessMove> legalMovesForSelected = [];
 
+  // Premove queue (executed automatically on player's turn with 0s clock cost)
+  BoardSquare? _premoveFrom;
+  BoardSquare? _premoveTo;
+  PieceType? _premovePromotion;
+
   // Identity
   String _myUid = '';
   String _myShortId = '';
   String _myUsername = '';
+  int _myElo = 1200;
 
   // Loadout State
   late String _selectedTimeControl;
@@ -149,6 +159,12 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
         roomId: widget.initialRoomId!,
         playerToken: widget.initialPlayerToken!,
       );
+    } else if (widget.autoStartSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && isInLobby && !_isSearchingRandom) {
+          _startRandomSearch();
+        }
+      });
     }
   }
 
@@ -178,6 +194,8 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
               ? profile['name'] as String
               : 'Player';
           _myUsername = (profile['username'] as String?) ?? '';
+          final elo = (profile['elo'] as num?)?.toInt();
+          if (elo != null && elo > 0) _myElo = elo;
         });
       }
       _friendsSub = _friendsService.streamFriends(uid).listen((list) {
@@ -290,7 +308,9 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
             : null;
         final rollMap = roomMap?['roll'] is Map
             ? Map<String, dynamic>.from(roomMap!['roll'] as Map)
-            : null;
+            : (data['roll'] is Map
+                  ? Map<String, dynamic>.from(data['roll'] as Map)
+                  : null);
 
         _stopRandomSearch(cancelServer: false);
         _enterMatchedRoom(
@@ -360,6 +380,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           board = ChessBoard();
           selectedSquare = null;
           legalMovesForSelected = [];
+          _clearPremove();
           isGameActive = !_isRollingSide;
         });
         _presenceService.setStatus('in_game', roomId: roomId);
@@ -399,6 +420,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
             selectedSquare = null;
             legalMovesForSelected = [];
           });
+          _tryExecutePremove();
         }
       }),
     );
@@ -424,6 +446,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           if (fen is String) board.loadFen(fen);
           _applyRoomMetadata(data);
         });
+        _tryExecutePremove();
       }),
     );
 
@@ -489,6 +512,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           _hideGameOverOverlay = false;
           selectedSquare = null;
           legalMovesForSelected = [];
+          _clearPremove();
         });
         _presenceService.setStatus('online');
       }),
@@ -573,6 +597,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       board = ChessBoard();
       selectedSquare = null;
       legalMovesForSelected = [];
+      _clearPremove();
       isInLobby = false;
       isWaitingForOpponent = false;
       _serverEndMessage = null;
@@ -613,6 +638,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       board = ChessBoard();
       selectedSquare = null;
       legalMovesForSelected = [];
+      _clearPremove();
       _activeRollPayload = rollData;
       _isRollingSide = true;
       isGameActive = false;
@@ -665,6 +691,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       if (_qrExpiresAtMs != null &&
           DateTime.now().millisecondsSinceEpoch >= _qrExpiresAtMs!) {
         _qrCountdownTimer?.cancel();
+        _socketService.clearActiveRoom();
         setState(() {
           isWaitingForOpponent = false;
           _qrJoinUrl = null;
@@ -967,6 +994,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   @override
   void dispose() {
     _stopRandomSearch(cancelServer: true);
+    _socketService.clearActiveRoom();
     _qrCountdownTimer?.cancel();
     _friendsPresenceTimer?.cancel();
     _friendsSub?.cancel();
@@ -1021,10 +1049,146 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
     });
   }
 
+  void _clearPremove() {
+    _premoveFrom = null;
+    _premoveTo = null;
+    _premovePromotion = null;
+  }
+
+  bool _isPseudoPremoveTarget(Piece piece, BoardSquare from, BoardSquare to) {
+    if (from == to) return false;
+    final dr = to.rank - from.rank;
+    final df = (to.file - from.file).abs();
+    final adr = dr.abs();
+
+    switch (piece.type) {
+      case PieceType.pawn:
+        final dir = piece.color == PieceColor.white ? -1 : 1;
+        final startRank = piece.color == PieceColor.white ? 6 : 1;
+        if (df == 0 && dr == dir) return true;
+        if (df == 0 && from.rank == startRank && dr == dir * 2) return true;
+        if (df == 1 && dr == dir) return true;
+        return false;
+      case PieceType.knight:
+        return (adr == 2 && df == 1) || (adr == 1 && df == 2);
+      case PieceType.bishop:
+        return adr == df;
+      case PieceType.rook:
+        return dr == 0 || df == 0;
+      case PieceType.queen:
+        return dr == 0 || df == 0 || adr == df;
+      case PieceType.king:
+        return (adr <= 1 && df <= 1) || (dr == 0 && df == 2);
+    }
+  }
+
+  void _tryExecutePremove() {
+    if (!mounted ||
+        !isGameActive ||
+        _isRollingSide ||
+        myColor == null ||
+        board.currentTurn != myColor ||
+        _premoveFrom == null ||
+        _premoveTo == null) {
+      return;
+    }
+
+    final from = _premoveFrom!;
+    final to = _premoveTo!;
+    final promo = _premovePromotion;
+    _clearPremove();
+
+    final legalMoves = board
+        .getLegalMoves(from)
+        .where((m) => m.to == to)
+        .toList();
+    if (legalMoves.isEmpty) {
+      setState(() {});
+      return;
+    }
+
+    final ChessMove move = promo != null
+        ? legalMoves.firstWhere(
+            (m) => m.promotion == promo,
+            orElse: () => legalMoves.first,
+          )
+        : legalMoves.first;
+
+    final san = move.san;
+    board.makeMove(move);
+
+    if (roomId != null) {
+      _socketService.sendMove(
+        roomId: roomId!,
+        san: san,
+        uci: move.toUci(),
+        fen: board.toFen(),
+        isPremove: true,
+      );
+    }
+
+    setState(() {
+      selectedSquare = null;
+      legalMovesForSelected = [];
+      _viewingMoveIndex = -1;
+    });
+  }
+
   void _onSquareTapped(BoardSquare square) async {
-    if (!isGameActive || _isRollingSide || board.currentTurn != myColor) return;
+    if (!isGameActive || _isRollingSide || myColor == null) return;
+    if (_viewingMoveIndex != -1) return;
 
     final pieceAtSquare = board.getPiece(square);
+
+    // During opponent's turn, allow storing/clearing a premove
+    if (board.currentTurn != myColor) {
+      if (selectedSquare != null) {
+        final selectedPiece = board.getPiece(selectedSquare!);
+        if (square == selectedSquare) {
+          setState(() {
+            selectedSquare = null;
+            legalMovesForSelected = [];
+            _clearPremove();
+          });
+          return;
+        }
+        if (selectedPiece != null &&
+            selectedPiece.color == myColor &&
+            _isPseudoPremoveTarget(selectedPiece, selectedSquare!, square)) {
+          PieceType? promo;
+          final bool isPromoRank =
+              selectedPiece.type == PieceType.pawn &&
+              ((myColor == PieceColor.white && square.rank == 0) ||
+                  (myColor == PieceColor.black && square.rank == 7));
+          if (isPromoRank) {
+            promo = await PawnPromotionDialog.show(context, myColor!);
+            if (!mounted || promo == null) return;
+          }
+          setState(() {
+            _premoveFrom = selectedSquare;
+            _premoveTo = square;
+            _premovePromotion = promo;
+            selectedSquare = null;
+            legalMovesForSelected = [];
+          });
+          return;
+        }
+      }
+
+      if (pieceAtSquare != null && pieceAtSquare.color == myColor) {
+        setState(() {
+          selectedSquare = square;
+          legalMovesForSelected = [];
+        });
+      } else {
+        setState(() {
+          selectedSquare = null;
+          legalMovesForSelected = [];
+          _clearPremove();
+        });
+      }
+      return;
+    }
 
     if (selectedSquare != null) {
       final matchingMoves = legalMovesForSelected
@@ -1060,6 +1224,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
         setState(() {
           selectedSquare = null;
           legalMovesForSelected = [];
+          _clearPremove();
         });
         return;
       }
@@ -1113,6 +1278,11 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       legalMovesForSelected: legalMovesForSelected,
       isFlipped: isFlipped,
       activeMoveIndex: _viewingMoveIndex,
+      premoveFromSquare: _premoveFrom,
+      premoveToSquare: _premoveTo,
+      draggableColor: myColor,
+      playerColor: myColor,
+      allowPremove: isGameActive && !_isRollingSide && myColor != null,
       topPlayerName: oppLabel,
       bottomPlayerName: _myShortId.isNotEmpty
           ? '$myLabel • $_myShortId'
@@ -1610,6 +1780,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                           label: const Text('Cancel Lobby'),
                           onPressed: () {
                             _qrCountdownTimer?.cancel();
+                            _socketService.clearActiveRoom();
                             setState(() {
                               isWaitingForOpponent = false;
                               _qrJoinUrl = null;
@@ -1620,6 +1791,8 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
                       ],
                     ),
                   ),
+                ] else if (_isSearchingRandom) ...[
+                  _buildSearchingPanel(context),
                 ] else ...[
                   // Primary Action: Play Random Active Player
                   ElevatedButton.icon(
@@ -1843,6 +2016,234 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  void _playSuggestedBot(Map<String, dynamic> bot) {
+    final botId = bot['id'] as String?;
+    final secs = whiteTimeSeconds > 0 ? whiteTimeSeconds : 600;
+    _stopRandomSearch(cancelServer: true);
+    _socketService.clearActiveRoom();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BotScreen(
+          initialTimeSeconds: secs,
+          botId: botId,
+          playerColor: widget.preferredColor ?? PieceColor.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchingPanel(BuildContext context) {
+    final String statusText;
+    if (_isWakingServer) {
+      statusText = 'Waking game server...';
+    } else if (_searchElapsedSeconds >= 25) {
+      statusText = 'Expanding search to any rating...';
+    } else if (_searchElapsedSeconds >= 10) {
+      statusText = 'Widening Elo range (±400)...';
+    } else {
+      statusText = 'Matching near your rating (±150)...';
+    }
+
+    final suggestedBots = BotRosterScreen.suggestBotsNearElo(_myElo, count: 3);
+    final showBotSuggestions = _searchElapsedSeconds >= 10;
+    const roleLabels = ['Warm-up', 'Matched', 'Challenge'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.gold, width: 1.4),
+          ),
+          child: Column(
+            children: [
+              const SizedBox(
+                width: 44,
+                height: 44,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: AppColors.gold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'FINDING OPPONENT',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.6,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$_selectedTimeControl • ${_isRated ? 'Rated' : 'Unrated'} • ${_searchElapsedSeconds}s',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                statusText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.ivoryMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Match starts automatically once an opponent joins.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: AppColors.ivoryMuted),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.gold,
+                  side: const BorderSide(color: AppColors.gold),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => _stopRandomSearch(cancelServer: true),
+                icon: const Icon(Icons.close, size: 16),
+                label: const Text(
+                  'Cancel Search',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (showBotSuggestions && suggestedBots.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const Text(
+            'TAKING A WHILE? PLAY A BOT INSTEAD',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: AppColors.gold,
+              letterSpacing: 1.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Pick one below — matchmaking keeps running until you tap a bot.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: AppColors.ivoryMuted),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (int i = 0; i < suggestedBots.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _playSuggestedBot(suggestedBots[i]),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceCard,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: i == 1
+                              ? AppColors.gold.withAlpha(180)
+                              : AppColors.gold.withAlpha(65),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            roleLabels[i < roleLabels.length ? i : 1],
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.bold,
+                              color: i == 1
+                                  ? AppColors.gold
+                                  : AppColors.ivoryMuted,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const CircleAvatar(
+                            radius: 18,
+                            backgroundColor: AppColors.surfaceDark,
+                            child: Icon(
+                              Icons.smart_toy_outlined,
+                              size: 18,
+                              color: AppColors.gold,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            (suggestedBots[i]['name'] as String?) ?? 'Bot',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${suggestedBots[i]['elo'] ?? 1200} Elo',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: AppColors.ivoryMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.gold.withAlpha(28),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.gold.withAlpha(110),
+                              ),
+                            ),
+                            child: const Text(
+                              'Play',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.gold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

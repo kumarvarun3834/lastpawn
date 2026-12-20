@@ -366,52 +366,12 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Left Pane: Profile Header & Achievements
+                            // Left Pane: Profile Header
                             Expanded(
                               flex: 1,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildProfileHeader(),
-                                  const SizedBox(height: 24),
-                                  const Text(
-                                    'UNLOCKED ACHIEVEMENTS',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.gold,
-                                      letterSpacing: 1.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _buildAchievementBadge(
-                                          'Checkmate Master',
-                                          Icons.emoji_events,
-                                          AppColors.gold,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: _buildAchievementBadge(
-                                          '100 Matches',
-                                          Icons.military_tech,
-                                          Colors.blueAccent,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: _buildAchievementBadge(
-                                          'Tactics Wizard',
-                                          Icons.auto_awesome,
-                                          Colors.purpleAccent,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                children: [_buildProfileHeader()],
                               ),
                             ),
                             const SizedBox(width: 24),
@@ -442,44 +402,6 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         _buildProfileHeader(),
                         const SizedBox(height: 28),
                         const Text(
-                          'UNLOCKED ACHIEVEMENTS',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.gold,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildAchievementBadge(
-                                'Checkmate Master',
-                                Icons.emoji_events,
-                                AppColors.gold,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _buildAchievementBadge(
-                                '100 Matches',
-                                Icons.military_tech,
-                                Colors.blueAccent,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _buildAchievementBadge(
-                                'Tactics Wizard',
-                                Icons.auto_awesome,
-                                Colors.purpleAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        const Text(
                           'APPLICATION PREFERENCES',
                           style: TextStyle(
                             fontSize: 14,
@@ -498,32 +420,6 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             );
           },
         ),
-      ),
-    );
-  }
-
-  Widget _buildAchievementBadge(String title, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withAlpha(80)),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
       ),
     );
   }
