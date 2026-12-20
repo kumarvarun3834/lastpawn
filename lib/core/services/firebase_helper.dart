@@ -249,12 +249,25 @@ class FirebaseHelper {
 
     if (!userDoc.exists) {
       final shortUid = uid.length >= 6 ? uid.substring(0, 6) : uid;
+      final authEmail = _auth.currentUser?.email?.trim().toLowerCase() ?? '';
+      final immutableUsername = authEmail.isNotEmpty
+          ? authEmail
+          : 'player_$shortUid'.toLowerCase();
 
       // 1. User-Managed Profile Document (`users/{uid}`)
+      // `username` is locked to the account email and cannot be changed by the user.
       final userData = {
         'uid': uid,
         'name': AppDefaults.playerName,
-        'username': 'player_$shortUid',
+        'username': immutableUsername,
+        'nameLower': AppDefaults.playerName.toLowerCase(),
+        'usernameLower': immutableUsername,
+        'shortId': _computeShortId(uid),
+        'searchPrefixes': _buildSearchPrefixes(
+          name: AppDefaults.playerName,
+          username: immutableUsername,
+          uid: uid,
+        ),
         'bio': '',
         'avatarUrl': '',
         'createdAt': FieldValue.serverTimestamp(),
@@ -298,11 +311,10 @@ class FirebaseHelper {
     }
   }
 
-  /// Update user-managed profile fields in `users/{uid}`
+  /// Update user-managed profile fields in `users/{uid}` (username/email is immutable).
   Future<bool> updateUserProfile({
     required String uid,
     String? name,
-    String? username,
     String? bio,
     String? avatarUrl,
   }) async {
@@ -312,24 +324,32 @@ class FirebaseHelper {
       };
 
       if (name != null && name.trim().isNotEmpty) {
-        updates['name'] = name.trim();
-      }
-      if (username != null && username.trim().isNotEmpty) {
-        final cleanUsername = username.trim().toLowerCase();
-        final available = await isUsernameAvailable(cleanUsername, uid);
-        if (!available) {
-          debugPrint(
-            '[FirebaseHelper] Username $cleanUsername is already taken',
-          );
-          return false;
-        }
-        updates['username'] = cleanUsername;
+        final cleanName = name.trim();
+        updates['name'] = cleanName;
+        updates['nameLower'] = cleanName.toLowerCase();
       }
       if (bio != null) {
         updates['bio'] = bio.trim();
       }
       if (avatarUrl != null) {
         updates['avatarUrl'] = avatarUrl.trim();
+      }
+
+      if (updates.containsKey('name')) {
+        final existing = await _firestore.collection('users').doc(uid).get();
+        final d = existing.data() ?? const {};
+        final resolvedName =
+            (updates['name'] as String?) ?? (d['name'] as String?) ?? '';
+        final resolvedUsername =
+            (d['username'] as String?) ??
+            _auth.currentUser?.email?.trim().toLowerCase() ??
+            '';
+        updates['shortId'] = _computeShortId(uid);
+        updates['searchPrefixes'] = _buildSearchPrefixes(
+          name: resolvedName,
+          username: resolvedUsername,
+          uid: uid,
+        );
       }
 
       await _firestore.collection('users').doc(uid).update(updates);
@@ -339,6 +359,42 @@ class FirebaseHelper {
       debugPrint('[FirebaseHelper] Update Profile Error: $e');
       return false;
     }
+  }
+
+  static String _computeShortId(String uid) {
+    final clean = uid.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+    if (clean.isEmpty) return '';
+    return 'LP-${clean.length >= 8 ? clean.substring(0, 8) : clean}';
+  }
+
+  static List<String> _buildSearchPrefixes({
+    required String name,
+    required String username,
+    required String uid,
+  }) {
+    final out = <String>[];
+    final seen = <String>{};
+    void addToken(String raw) {
+      final t = raw.trim().toLowerCase();
+      final maxLen = t.length < 12 ? t.length : 12;
+      for (var i = 1; i <= maxLen; i++) {
+        final p = t.substring(0, i);
+        if (p.isNotEmpty && seen.add(p)) {
+          out.add(p);
+        }
+      }
+    }
+
+    for (final word in name.split(RegExp(r'\s+'))) {
+      addToken(word);
+    }
+    addToken(username);
+    final shortId = _computeShortId(uid).toLowerCase();
+    if (shortId.isNotEmpty) {
+      addToken(shortId);
+      addToken(shortId.replaceFirst('lp-', ''));
+    }
+    return out.length > 36 ? out.sublist(0, 36) : out;
   }
 
   /// Stream user profile document (`users/{uid}`)

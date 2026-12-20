@@ -1531,7 +1531,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         color: AppColors.gold,
                       ),
                       title: Text(
-                        '$name (@$username)',
+                        '$name (${username.contains('@') ? username : '@$username'})',
                         style: const TextStyle(
                           color: AppColors.ivory,
                           fontWeight: FontWeight.w600,

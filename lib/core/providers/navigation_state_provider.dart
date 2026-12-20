@@ -11,6 +11,7 @@ enum DashboardPanelRoute {
   puzzles,
   stats,
   recentMatches,
+  friends,
   profile,
   settings,
 }
@@ -91,6 +92,9 @@ class NavigationStateProvider extends ChangeNotifier {
         break;
       case 6:
         _currentRoute = DashboardPanelRoute.puzzles;
+        break;
+      case 7:
+        _currentRoute = DashboardPanelRoute.friends;
         break;
       default:
         _currentRoute = DashboardPanelRoute.home;

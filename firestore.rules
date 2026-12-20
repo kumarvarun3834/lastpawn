@@ -13,8 +13,6 @@ rules_version = '2';
 //       '*', 'panel.view', 'admins.read', 'admins.write', 'admins.toggle',
 //       'admins.delete', 'permissions.manage', 'backends.read',
 //       'users.read', 'matches.read'
-// Note: Bootstrap the first admin directly in Firebase Console with
-//       { name: "...", active: true, permissions: ["*"] }.
 //
 // Collection: users
 // Document ID: {userId} (Firebase Auth UID)
@@ -26,24 +24,33 @@ rules_version = '2';
 //   - avatarUrl: string (required, '' or http/https URL, 0..500 chars)
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
+//   - Optional backend-indexed search helpers:
+//     nameLower, usernameLower, shortId, searchPrefixes
 //
 // Subcollection: users/{userId}/matches/{matchId}
 //   - Read-only reference pointers written by backend/Admin SDK.
 //
 // Collection: stats
 // Document ID: {userId} (Firebase Auth UID)
-// Fields:
-//   - uid: string (required, equals userId, 1..128 chars, immutable)
-//   - elo: int/number (required, 0 on initial create)
-//   - rank: string (required, 'UNRANKED' on initial create)
-//   - totalMatches: int/number (required, 0 on initial create)
-//   - wins: int/number (required, 0 on initial create)
-//   - losses: int/number (required, 0 on initial create)
-//   - winRate: string (required, '0.0%' on initial create)
-//   - updatedAt: timestamp (required)
 //
 // Collection: matches/{matchId} and matches/{matchId}/moves/{moveNumber}
 //   - Read-only for authenticated users; writes are backend/Admin SDK only.
+//
+// Collection: connections/{ownerUid}
+//   - Summary doc + subcollection friends/{friendUid} (+ optional blocked/{uid})
+//   - Owner-readable only; writes restricted to backend Admin SDK so mutual
+//     friendships cannot be forged by clients.
+//
+// Collection: friend_requests/{requestId}
+//   - Readable by fromUid or toUid; writes backend Admin SDK only.
+//
+// Collection: notifications/{uid}/items/{notifId}
+//   - Owner can read and mark read=true; create/delete backend Admin SDK only.
+//
+// Collection: match_invites/{inviteId}
+//   - Readable by fromUid or toUid; writes backend Admin SDK only.
+//   - Note: Online presence is managed purely in runtime memory on Render
+//     (never persisted to Firestore).
 //
 // ===============================================================
 
@@ -156,10 +163,13 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return hasRequiredFields(['uid', 'name', 'username', 'bio', 'avatarUrl', 'createdAt', 'updatedAt']) &&
-             hasOnlyAllowedFields(['uid', 'name', 'username', 'bio', 'avatarUrl', 'createdAt', 'updatedAt']) &&
+             hasOnlyAllowedFields([
+               'uid', 'name', 'username', 'bio', 'avatarUrl', 'createdAt', 'updatedAt',
+               'nameLower', 'usernameLower', 'shortId', 'searchPrefixes'
+             ]) &&
              data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-             data.username is string && data.username.size() >= 1 && data.username.size() <= 40 &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 120 &&
              data.bio is string && data.bio.size() <= 300 &&
              isValidUrlOrEmpty(data.avatarUrl) &&
              data.createdAt is timestamp &&
@@ -183,22 +193,18 @@ service cloud.firestore {
     // 1. Admin Registry (`admin/{adminUid}`)
     // ===============================================================
     match /admin/{adminUid} {
-      // Signed-in users can check only their own doc (including deactivated notice).
       allow get: if isOwner(adminUid) || hasPermission('admins.read');
       allow list: if hasPermission('admins.read');
 
-      // Only active admins with admins.write can register new admins.
       allow create: if hasPermission('admins.write') &&
                        isValidAdmin(request.resource.data) &&
                        (request.resource.data.get('permissions', []).size() == 0 ||
                         canGrantPermissions(request.resource.data.get('permissions', [])));
 
-      // Granular update checks per changed field (name, active toggle, permissions).
       allow update: if isActiveAdmin() &&
                        isValidAdmin(request.resource.data) &&
                        isValidAdminUpdate(adminUid);
 
-      // Only active admins with admins.delete can remove other admins (no self-lockout).
       allow delete: if hasPermission('admins.delete') &&
                        adminUid != request.auth.uid &&
                        (!('*' in resource.data.get('permissions', [])) || isWildcardAdmin());
@@ -212,9 +218,12 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
       allow update: if isOwner(userId) &&
                        isValidUserProfile(request.resource.data, userId) &&
-                       areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                       areImmutableFieldsUnchanged(['uid', 'username', 'usernameLower', 'createdAt']) &&
                        request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['name', 'username', 'bio', 'avatarUrl', 'updatedAt']);
+                         .hasOnly([
+                           'name', 'bio', 'avatarUrl', 'updatedAt',
+                           'nameLower', 'shortId', 'searchPrefixes'
+                         ]);
       allow delete: if false;
 
       match /matches/{matchId} {
@@ -228,7 +237,6 @@ service cloud.firestore {
     // ===============================================================
     match /stats/{userId} {
       allow read: if isAuthenticated();
-      // Initial creation allowed once with default values; updates restricted to backend Admin SDK.
       allow create: if isOwner(userId) && isValidInitialStats(request.resource.data, userId);
       allow update, delete: if false;
     }
@@ -244,6 +252,56 @@ service cloud.firestore {
         allow read: if isAuthenticated();
         allow write: if false;
       }
+    }
+
+    // ===============================================================
+    // 5. Connections / Friends (`connections/{ownerUid}`)
+    // ===============================================================
+    match /connections/{ownerUid} {
+      allow read: if isOwner(ownerUid) || hasPermission('users.read');
+      allow write: if false;
+
+      match /friends/{friendUid} {
+        allow read: if isOwner(ownerUid) || hasPermission('users.read');
+        allow write: if false;
+      }
+
+      match /blocked/{blockedUid} {
+        allow read: if isOwner(ownerUid);
+        allow write: if false;
+      }
+    }
+
+    // ===============================================================
+    // 6. Friend Requests (`friend_requests/{requestId}`)
+    // ===============================================================
+    match /friend_requests/{requestId} {
+      allow read: if isAuthenticated() &&
+                     (resource.data.fromUid == request.auth.uid ||
+                      resource.data.toUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // 7. Notifications (`notifications/{uid}/items/{notifId}`)
+    // ===============================================================
+    match /notifications/{uid}/items/{notifId} {
+      allow read: if isOwner(uid);
+      allow update: if isOwner(uid) &&
+                       request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['read']) &&
+                       request.resource.data.read is bool;
+      allow create, delete: if false;
+    }
+
+    // ===============================================================
+    // 8. Match Invites (`match_invites/{inviteId}`)
+    // ===============================================================
+    match /match_invites/{inviteId} {
+      allow read: if isAuthenticated() &&
+                     (resource.data.fromUid == request.auth.uid ||
+                      resource.data.toUid == request.auth.uid);
+      allow write: if false;
     }
   }
 }

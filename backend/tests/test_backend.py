@@ -225,28 +225,135 @@ class TestFlaskAndSocketIO(unittest.TestCase):
         c1_events = c1.get_received()
         created = next(e for e in c1_events if e["name"] == "ROOM_CREATED")
         room_id = created["args"][0]["roomId"]
+        self.assertEqual(created["args"][0]["assignedColor"], "PENDING")
 
         c2.emit("JOIN_ROOM", {"roomCode": room_id, "displayName": "Bob"})
         c2_events = c2.get_received()
+        c1_events = c1.get_received()
         self.assertTrue(any(e["name"] == "ROOM_JOINED" for e in c2_events))
+        self.assertTrue(any(e["name"] == "MATCH_FOUND" for e in c2_events))
+        self.assertTrue(any(e["name"] == "SIDE_ROLL" for e in c2_events))
         self.assertTrue(any(e["name"] == "MATCH_STARTED" for e in c2_events))
 
-        c1.emit("MAKE_MOVE", {"roomId": room_id, "san": "e4"})
-        c2_events = c2.get_received()
-        self.assertTrue(any(e["name"] == "MOVE_RELAYED" for e in c2_events))
+        c2_joined = next(e for e in c2_events if e["name"] == "ROOM_JOINED")["args"][0]
+        c2_color = c2_joined["assignedColor"]
+        white_client = c2 if c2_color == "W" else c1
+        other_client = c1 if c2_color == "W" else c2
+        expected_resign_winner = "B"
 
-        c1.emit("RESIGN", {"roomId": room_id})
-        c2_events = c2.get_received()
-        ended = next(e for e in c2_events if e["name"] == "MATCH_ENDED")
-        self.assertEqual(ended["args"][0]["winner"], "B")
+        white_client.emit("MAKE_MOVE", {"roomId": room_id, "san": "e4"})
+        other_events = other_client.get_received()
+        self.assertTrue(any(e["name"] == "MOVE_RELAYED" for e in other_events))
+
+        white_client.emit("RESIGN", {"roomId": room_id})
+        other_events = other_client.get_received()
+        ended = next(e for e in other_events if e["name"] == "MATCH_ENDED")
+        self.assertEqual(ended["args"][0]["winner"], expected_resign_winner)
         self.assertEqual(ended["args"][0]["reason"], "resignation")
 
         c1.emit("PING", None)
-        self.assertTrue(any(e["name"] == "PONG" for e in c1.get_received()))
+        pong = next(e for e in c1.get_received() if e["name"] == "PONG")["args"][0]
+        self.assertIn("serverTimeMs", pong)
 
         c1.disconnect()
         c2.disconnect()
         self.assertNotIn(room_id, backend_app.ROOM_MANAGER.rooms)
+
+    def test_csprng_color_roll_and_reconnect_and_rematch(self):
+        room = rooms.ROOM_MANAGER.create_room("sid_h", "Host", "3+2", host_uid="u_host")
+        self.assertTrue(room.join_guest("sid_g", "Guest", guest_uid="u_guest", randomize_colors=True))
+        self.assertIsNotNone(room.roll_payload)
+        self.assertIn(room.get_color_for_uid("u_host"), ("W", "B"))
+        self.assertNotEqual(room.get_color_for_uid("u_host"), room.get_color_for_uid("u_guest"))
+
+        # Reconnect swaps sid cleanly
+        orig_host_color = room.get_color_for_uid("u_host")
+        room.mark_seat_disconnected("sid_h")
+        rec = room.reconnect_player(room.host_token, "sid_h_new")
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec["assignedColor"], orig_host_color)
+
+        # Rematch swaps colors
+        first_white_uid = room.white_uid
+        white_sid = room.white_sid
+        black_sid = room.black_sid
+        room.resign(white_sid)
+        self.assertEqual(room.offer_rematch(white_sid)["status"], "SUCCESS")
+        rem = room.accept_rematch(black_sid)
+        self.assertEqual(rem["status"], "ACCEPTED")
+        self.assertNotEqual(room.white_uid, first_white_uid)
+
+    def test_matchmaking_queue_prevents_self_match_and_matches_two_users(self):
+        import realtime_hub
+        q = realtime_hub.MatchmakingQueue()
+        st1, pair1, _ = q.enqueue_and_try_match(uid="u1", sid="s1", name="One", elo=1000, time_control="10+0")
+        self.assertEqual(st1, "SEARCHING")
+        self.assertIsNone(pair1)
+        # Same user pinging again must not self-match
+        st_self, pair_self, _ = q.enqueue_and_try_match(uid="u1", sid="s1", name="One", elo=1000, time_control="10+0")
+        self.assertEqual(st_self, "SEARCHING")
+        self.assertIsNone(pair_self)
+        # Second user within Elo window matches immediately
+        st2, pair2, _ = q.enqueue_and_try_match(uid="u2", sid="s2", name="Two", elo=1050, time_control="10+0")
+        self.assertEqual(st2, "MATCHED")
+        self.assertEqual({pair2[0]["uid"], pair2[1]["uid"]}, {"u1", "u2"})
+
+    def test_presence_matchmaking_and_qr_endpoints(self):
+        import firebase_admin_service as fb_service
+        import matchmaking_routes
+        backend_app.MATCHMAKING._entries.clear()
+        backend_app.MATCHMAKING._pending_matches.clear()
+
+        def _fake_verify(token):
+            if token == "t1":
+                return {"uid": "user_one", "firebase": {"sign_in_provider": "password"}}
+            if token == "t2":
+                return {"uid": "user_two", "firebase": {"sign_in_provider": "password"}}
+            return None
+
+        with patch.object(fb_service, "is_firebase_enabled", return_value=True), \
+             patch.object(fb_service, "verify_id_token", side_effect=_fake_verify), \
+             patch.object(matchmaking_routes, "get_public_player_summary", side_effect=lambda u: {"uid": u, "name": u, "username": u, "elo": 1000, "rank": "UNRANKED"}), \
+             patch.object(matchmaking_routes, "count_pending_social", return_value={"pendingRequests": 0, "pendingInvites": 0}):
+            # Presence ping
+            rp = self.client.post(
+                "/api/v1/presence/ping",
+                headers={"Authorization": "Bearer t1"},
+                json={"name": "One", "status": "online"},
+            )
+            self.assertEqual(rp.status_code, 200)
+            self.assertEqual(rp.get_json()["presence"]["status"], "online")
+
+            # Matchmaking pings
+            m1 = self.client.post(
+                "/api/v1/matchmaking/ping",
+                headers={"Authorization": "Bearer t1"},
+                json={"timeControl": "5+0", "isRated": True},
+            )
+            self.assertEqual(m1.status_code, 202)
+            self.assertEqual(m1.get_json()["status"], "SEARCHING")
+
+            m2 = self.client.post(
+                "/api/v1/matchmaking/ping",
+                headers={"Authorization": "Bearer t2"},
+                json={"timeControl": "5+0", "isRated": True},
+            )
+            self.assertEqual(m2.status_code, 200)
+            data2 = m2.get_json()
+            self.assertEqual(data2["status"], "MATCH_FOUND")
+            self.assertIn(data2["assignedColor"], ("W", "B"))
+            self.assertIsNotNone(data2["roll"])
+
+            # QR room creation
+            qr = self.client.post(
+                "/api/v1/pvp/qr-room",
+                headers={"Authorization": "Bearer t1"},
+                json={"timeControl": "10+0"},
+            )
+            self.assertEqual(qr.status_code, 201)
+            qrd = qr.get_json()
+            self.assertIn("/join/", qrd["joinUrl"])
+            self.assertTrue(qrd["joinToken"])
 
 
 if __name__ == "__main__":

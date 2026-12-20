@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/config/app_defaults.dart';
 import '../../core/services/firebase_helper.dart';
+import '../../core/services/friends_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../auth/auth_screen.dart';
 
@@ -28,9 +29,13 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   String selectedTheme = 'Gold & Ivory';
 
   String currentName = AppDefaults.playerName;
+  String currentUsername = '';
 
   void _showEditProfileDialog() {
     final nameController = TextEditingController(text: currentName);
+    final lockedEmail =
+        FirebaseHelper().currentUser?.email?.trim().toLowerCase() ??
+        currentUsername;
 
     showDialog(
       context: context,
@@ -41,7 +46,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
           side: const BorderSide(color: AppColors.gold, width: 1.5),
         ),
         title: const Text(
-          'Edit Display Name',
+          'Edit Profile',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold),
         ),
@@ -50,7 +55,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Display Name (User Managed)',
+              'Display Name',
               style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
             ),
             const SizedBox(height: 6),
@@ -67,7 +72,42 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Note: Your UUID is automatically assigned by Firebase Auth. Ratings and stats are managed by the backend.',
+              'Username / Email (locked)',
+              style: TextStyle(color: AppColors.ivoryMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              decoration: BoxDecoration(
+                color: AppColors.backgroundDark.withAlpha(180),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.ivoryMuted.withAlpha(55)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.lock_outline,
+                    size: 16,
+                    color: AppColors.ivoryMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      lockedEmail.isNotEmpty ? lockedEmail : 'No email linked',
+                      style: const TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 13,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Note: Your email is used as your username and cannot be changed. Ratings and stats are managed by the backend.',
               style: TextStyle(color: AppColors.ivoryMuted, fontSize: 11),
             ),
           ],
@@ -98,11 +138,14 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                 );
                 if (!mounted) return;
                 navigator.pop();
+                if (success) {
+                  setState(() => currentName = newName);
+                }
                 messenger.showSnackBar(
                   SnackBar(
                     content: Text(
                       success
-                          ? 'Profile updated successfully!'
+                          ? 'Display name updated!'
                           : 'Failed to update profile.',
                     ),
                   ),
@@ -125,7 +168,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   }
 
   void _showQrChallengeDialog(BuildContext context, String uid) {
-    final challengeLink = 'https://lastpawn.web.app/challenge?uid=$uid';
+    final challengeLink = 'https://lastpawn.web.app/u/$uid';
 
     showDialog(
       context: context,
@@ -492,6 +535,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
       return _buildProfileHeaderContent(
         uid: 'Guest_UUID',
         name: currentName,
+        username: currentUsername,
         elo: AppDefaults.playerElo,
         rank: AppDefaults.playerRank,
       );
@@ -502,6 +546,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
       builder: (context, profileSnapshot) {
         final profileData = profileSnapshot.data?.data();
         final name = profileData?['name'] as String? ?? currentName;
+        final username = profileData?['username'] as String? ?? currentUsername;
+        currentName = name;
+        currentUsername = username;
 
         return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           stream: FirebaseHelper().streamUserStats(uid),
@@ -515,6 +562,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             return _buildProfileHeaderContent(
               uid: uid,
               name: name,
+              username: username,
               elo: elo,
               rank: rank,
             );
@@ -527,9 +575,11 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   Widget _buildProfileHeaderContent({
     required String uid,
     required String name,
+    required String username,
     required int elo,
     required String rank,
   }) {
+    final shortId = computeShortId(uid);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -588,15 +638,48 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                     ),
                   ],
                 ),
-                Text(
-                  'UUID: $uid',
-                  style: const TextStyle(
-                    color: AppColors.ivoryMuted,
-                    fontSize: 10,
-                    fontFamily: 'monospace',
+                if (username.isNotEmpty)
+                  Text(
+                    '${username.contains('@') ? username : '@$username'} • $shortId',
+                    style: const TextStyle(
+                      color: AppColors.ivory,
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'UUID: $uid',
+                        style: const TextStyle(
+                          color: AppColors.ivoryMuted,
+                          fontSize: 10,
+                          fontFamily: 'monospace',
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(text: uid));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('UUID copied!')),
+                        );
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.copy,
+                          size: 13,
+                          color: AppColors.gold,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Row(

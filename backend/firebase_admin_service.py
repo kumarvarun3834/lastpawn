@@ -604,3 +604,644 @@ def record_match_and_update_stats(
         "statsUpdates": stats_updates,
         "prunedMatches": pruned_matches,
     }
+
+
+# ---------------------------------------------------------------------------
+# Social: Search, Connections (Friends), Requests, Notifications & Invites
+# ---------------------------------------------------------------------------
+
+def _pair_request_id(uid_a: str, uid_b: str) -> str:
+    first, second = sorted((str(uid_a), str(uid_b)))
+    return f"{first}__{second}"
+
+
+def compute_short_id(uid: str) -> str:
+    clean = "".join(ch for ch in str(uid or "") if ch.isalnum()).upper()
+    return f"LP-{clean[:8]}" if clean else ""
+
+
+def build_search_prefixes(name: str = "", username: str = "", uid: str = "") -> List[str]:
+    prefixes: List[str] = []
+    seen = set()
+
+    def _add(token: str) -> None:
+        t = token.strip().lower()
+        for i in range(1, min(len(t), 12) + 1):
+            p = t[:i]
+            if p and p not in seen:
+                seen.add(p)
+                prefixes.append(p)
+
+    for word in str(name or "").split():
+        _add(word)
+    _add(username or "")
+    short = compute_short_id(uid).lower()
+    if short:
+        _add(short)
+        _add(short.replace("lp-", ""))
+    return prefixes[:36]
+
+
+def create_notification(
+    *,
+    target_uid: str,
+    notif_type: str,
+    from_uid: str,
+    from_name: str,
+    title: str,
+    body: str,
+    payload: Optional[Dict[str, Any]] = None,
+    actionable: bool = False,
+    ttl_days: int = 7,
+    notif_id: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    db = get_firestore_client()
+    if db is None or not target_uid:
+        return None
+    from datetime import datetime, timedelta, timezone
+
+    col = db.collection("notifications").document(target_uid).collection("items")
+    doc_ref = col.document(notif_id) if notif_id else col.document()
+    expire_at = datetime.now(timezone.utc) + timedelta(days=max(1, ttl_days))
+    data = {
+        "id": doc_ref.id,
+        "type": notif_type,
+        "fromUid": from_uid,
+        "fromName": from_name,
+        "title": title,
+        "body": body,
+        "payload": payload or {},
+        "read": False,
+        "actionable": bool(actionable),
+        "status": "active",
+        "createdAt": fb_firestore.SERVER_TIMESTAMP,
+        "expireAt": expire_at,
+    }
+    doc_ref.set(data)
+    return {**data, "createdAt": None, "expireAt": expire_at.isoformat()}
+
+
+def _mark_notification_handled(target_uid: str, notif_id: str, new_status: str) -> None:
+    db = get_firestore_client()
+    if db is None or not target_uid or not notif_id:
+        return
+    try:
+        db.collection("notifications").document(target_uid).collection("items").document(
+            notif_id
+        ).set({"status": new_status, "read": True}, merge=True)
+    except Exception:
+        pass
+
+
+def get_public_player_summary(uid: str) -> Optional[Dict[str, Any]]:
+    """Returns safe public player metadata (never email/PII)."""
+    db = get_firestore_client()
+    if db is None or not uid:
+        return None
+    user_snap = db.collection("users").document(uid).get()
+    if not user_snap.exists:
+        return None
+    u = user_snap.to_dict() or {}
+    stats_snap = db.collection("stats").document(uid).get()
+    s = stats_snap.to_dict() if stats_snap.exists else {}
+    return {
+        "uid": uid,
+        "shortId": u.get("shortId") or compute_short_id(uid),
+        "name": u.get("name") or "Player",
+        "username": u.get("username") or "",
+        "avatarUrl": u.get("avatarUrl") or "",
+        "elo": int((s or {}).get("elo", 0) or 0),
+        "rank": (s or {}).get("rank") or "UNRANKED",
+    }
+
+
+def get_friend_uids(uid: str) -> List[str]:
+    db = get_firestore_client()
+    if db is None or not uid:
+        return []
+    docs = db.collection("connections").document(uid).collection("friends").stream()
+    return [d.id for d in docs]
+
+
+def is_blocked(owner_uid: str, target_uid: str) -> bool:
+    db = get_firestore_client()
+    if db is None or not owner_uid or not target_uid:
+        return False
+    return (
+        db.collection("connections")
+        .document(owner_uid)
+        .collection("blocked")
+        .document(target_uid)
+        .get()
+        .exists
+    )
+
+
+def search_players(
+    *,
+    query_text: str,
+    caller_uid: str,
+    limit: int = 20,
+    presence_getter: Optional[Callable[[List[str]], Dict[str, Dict[str, Any]]]] = None,
+) -> List[Dict[str, Any]]:
+    """Searches players by exact UUID, shortId, username, or name (no PII)."""
+    db = get_firestore_client()
+    if db is None:
+        return []
+
+    raw = (query_text or "").strip()
+    lower = raw.lower()
+    upper = raw.upper()
+    max_results = max(1, min(int(limit or 20), 40))
+
+    users_col = db.collection("users")
+    found: Dict[str, Dict[str, Any]] = {}
+
+    def _collect(doc) -> None:
+        if not doc or not doc.exists:
+            return
+        if doc.id == caller_uid:
+            return
+        if doc.id not in found:
+            found[doc.id] = doc.to_dict() or {"uid": doc.id}
+
+    if not raw:
+        # Return a small sample of recently updated players
+        for doc in users_col.limit(max_results + 1).stream():
+            _collect(doc)
+            if len(found) >= max_results:
+                break
+    else:
+        # 1. Exact UID lookup
+        if len(raw) >= 12 and " " not in raw:
+            _collect(users_col.document(raw).get())
+
+        # 2. Prefix match on indexed searchPrefixes (fast & zero extra service cost)
+        prefix_token = lower.replace("lp-", "") if lower.startswith("lp-") else lower
+        for token in (lower, prefix_token):
+            if len(found) >= max_results:
+                break
+            if not token:
+                continue
+            try:
+                for doc in (
+                    users_col.where("searchPrefixes", "array_contains", token)
+                    .limit(max_results)
+                    .stream()
+                ):
+                    _collect(doc)
+            except Exception:
+                pass
+
+        # 3. Fallback scan for legacy user docs created before searchPrefixes existed
+        if len(found) < max_results:
+            for doc in users_col.limit(120).stream():
+                if doc.id == caller_uid or doc.id in found:
+                    continue
+                data = doc.to_dict() or {}
+                name = str(data.get("name") or "").lower()
+                username = str(data.get("username") or "").lower()
+                sid = (data.get("shortId") or compute_short_id(doc.id)).upper()
+                if (
+                    lower in name
+                    or lower in username
+                    or lower in doc.id.lower()
+                    or upper in sid
+                    or lower in sid.replace("LP-", "").lower()
+                ):
+                    found[doc.id] = data
+                    if len(found) >= max_results:
+                        break
+
+    if not found:
+        return []
+
+    # Load caller's current friends & pending requests for status badges
+    friend_set = set(get_friend_uids(caller_uid))
+    pending_map: Dict[str, str] = {}
+    try:
+        for req_doc in (
+            db.collection("friend_requests")
+            .where("fromUid", "==", caller_uid)
+            .where("status", "==", "pending")
+            .stream()
+        ):
+            d = req_doc.to_dict() or {}
+            pending_map[str(d.get("toUid") or "")] = "outgoing"
+        for req_doc in (
+            db.collection("friend_requests")
+            .where("toUid", "==", caller_uid)
+            .where("status", "==", "pending")
+            .stream()
+        ):
+            d = req_doc.to_dict() or {}
+            pending_map[str(d.get("fromUid") or "")] = "incoming"
+    except Exception:
+        pass
+
+    candidate_uids = list(found.keys())[:max_results]
+    presence_map = presence_getter(candidate_uids) if presence_getter else {}
+
+    results: List[Dict[str, Any]] = []
+    for uid in candidate_uids:
+        u = found[uid]
+        stats_snap = db.collection("stats").document(uid).get()
+        s = stats_snap.to_dict() if stats_snap.exists else {}
+        pres = presence_map.get(uid, {})
+        results.append(
+            {
+                "uid": uid,
+                "shortId": u.get("shortId") or compute_short_id(uid),
+                "name": u.get("name") or "Player",
+                "username": u.get("username") or "",
+                "avatarUrl": u.get("avatarUrl") or "",
+                "elo": int((s or {}).get("elo", 0) or 0),
+                "rank": (s or {}).get("rank") or "UNRANKED",
+                "isFriend": uid in friend_set,
+                "requestStatus": pending_map.get(uid, "none"),
+                "presenceStatus": pres.get("status", "offline"),
+                "lastSeenMs": pres.get("lastSeenMs"),
+            }
+        )
+    return results
+
+
+def send_friend_request(
+    *,
+    from_uid: str,
+    to_uid: str,
+    source: str = "search",
+) -> Dict[str, Any]:
+    db = get_firestore_client()
+    if db is None:
+        return {"error": "FIREBASE_UNAVAILABLE", "message": "Database unavailable."}
+    if not to_uid or from_uid == to_uid:
+        return {"error": "INVALID_TARGET", "message": "Cannot add yourself as a friend."}
+    if is_blocked(to_uid, from_uid) or is_blocked(from_uid, to_uid):
+        return {"error": "BLOCKED", "message": "Unable to send friend request."}
+
+    # Check if already friends
+    existing_friend = (
+        db.collection("connections")
+        .document(from_uid)
+        .collection("friends")
+        .document(to_uid)
+        .get()
+    )
+    if existing_friend.exists:
+        return {"error": "ALREADY_FRIENDS", "message": "You are already friends."}
+
+    sender = get_public_player_summary(from_uid)
+    recipient = get_public_player_summary(to_uid)
+    if not sender:
+        sender = {
+            "uid": from_uid,
+            "name": "Player",
+            "username": "",
+            "avatarUrl": "",
+            "shortId": compute_short_id(from_uid),
+        }
+    if not recipient:
+        return {"error": "PLAYER_NOT_FOUND", "message": "Player not found."}
+
+    req_id = _pair_request_id(from_uid, to_uid)
+    req_ref = db.collection("friend_requests").document(req_id)
+    req_snap = req_ref.get()
+    if req_snap.exists:
+        existing = req_snap.to_dict() or {}
+        if existing.get("status") == "pending":
+            if existing.get("fromUid") == to_uid:
+                # Auto-accept mutual request!
+                return respond_friend_request(
+                    caller_uid=from_uid, request_id=req_id, action="accept"
+                )
+            return {"error": "ALREADY_REQUESTED", "message": "Friend request already sent."}
+
+    clean_source = source if source in ("search", "match", "qr") else "search"
+    req_data = {
+        "requestId": req_id,
+        "fromUid": from_uid,
+        "fromName": sender["name"],
+        "fromUsername": sender["username"],
+        "fromAvatarUrl": sender["avatarUrl"],
+        "fromShortId": sender["shortId"],
+        "toUid": to_uid,
+        "toName": recipient["name"],
+        "toUsername": recipient["username"],
+        "toAvatarUrl": recipient["avatarUrl"],
+        "toShortId": recipient["shortId"],
+        "status": "pending",
+        "source": clean_source,
+        "createdAt": fb_firestore.SERVER_TIMESTAMP,
+        "updatedAt": fb_firestore.SERVER_TIMESTAMP,
+    }
+    req_ref.set(req_data)
+
+    notif = create_notification(
+        target_uid=to_uid,
+        notif_type="friend_request",
+        from_uid=from_uid,
+        from_name=sender["name"],
+        title="Friend Request",
+        body=f"{sender['name']} sent you a friend request",
+        payload={"requestId": req_id, "source": clean_source},
+        actionable=True,
+        notif_id=f"fr_{req_id}",
+    )
+
+    return {
+        "status": "PENDING",
+        "requestId": req_id,
+        "toUid": to_uid,
+        "fromUid": from_uid,
+        "fromName": sender["name"],
+        "notification": notif,
+    }
+
+
+def respond_friend_request(
+    *,
+    caller_uid: str,
+    request_id: str,
+    action: str,  # 'accept' | 'reject' | 'cancel'
+) -> Dict[str, Any]:
+    db = get_firestore_client()
+    if db is None:
+        return {"error": "FIREBASE_UNAVAILABLE", "message": "Database unavailable."}
+    if action not in ("accept", "reject", "cancel"):
+        return {"error": "INVALID_ACTION", "message": "action must be accept, reject, or cancel."}
+
+    req_ref = db.collection("friend_requests").document(request_id)
+    req_snap = req_ref.get()
+    if not req_snap.exists:
+        return {"error": "NOT_FOUND", "message": "Friend request not found."}
+
+    data = req_snap.to_dict() or {}
+    from_uid = str(data.get("fromUid") or "")
+    to_uid = str(data.get("toUid") or "")
+    status = str(data.get("status") or "")
+
+    if status != "pending":
+        return {"error": "NOT_PENDING", "message": "Friend request is no longer pending."}
+
+    if action == "cancel" and caller_uid != from_uid:
+        return {"error": "FORBIDDEN", "message": "Only the sender can cancel this request."}
+    if action in ("accept", "reject") and caller_uid != to_uid:
+        return {"error": "FORBIDDEN", "message": "Only the recipient can respond to this request."}
+
+    if action == "reject":
+        req_ref.update({"status": "rejected", "updatedAt": fb_firestore.SERVER_TIMESTAMP})
+        _mark_notification_handled(to_uid, f"fr_{request_id}", "handled")
+        return {"status": "REJECTED", "requestId": request_id, "fromUid": from_uid, "toUid": to_uid}
+
+    if action == "cancel":
+        req_ref.update({"status": "cancelled", "updatedAt": fb_firestore.SERVER_TIMESTAMP})
+        _mark_notification_handled(to_uid, f"fr_{request_id}", "expired")
+        return {"status": "CANCELLED", "requestId": request_id, "fromUid": from_uid, "toUid": to_uid}
+
+    # Atomic mutual friendship write under /connections/{uid}/friends/{friendUid}
+    from_info = get_public_player_summary(from_uid) or {
+        "name": data.get("fromName") or "Player",
+        "username": data.get("fromUsername") or "",
+        "avatarUrl": data.get("fromAvatarUrl") or "",
+        "shortId": data.get("fromShortId") or compute_short_id(from_uid),
+    }
+    to_info = get_public_player_summary(to_uid) or {
+        "name": data.get("toName") or "Player",
+        "username": data.get("toUsername") or "",
+        "avatarUrl": data.get("toAvatarUrl") or "",
+        "shortId": data.get("toShortId") or compute_short_id(to_uid),
+    }
+    added_via = data.get("source") or "search"
+
+    transaction = db.transaction()
+
+    @fb_firestore.transactional
+    def _accept_tx(tx):
+        conn_from = db.collection("connections").document(from_uid)
+        conn_to = db.collection("connections").document(to_uid)
+        snap_from = conn_from.get(transaction=tx)
+        snap_to = conn_to.get(transaction=tx)
+
+        count_from = int((snap_from.to_dict() or {}).get("friendCount", 0) or 0) if snap_from.exists else 0
+        count_to = int((snap_to.to_dict() or {}).get("friendCount", 0) or 0) if snap_to.exists else 0
+
+        tx.set(
+            conn_from.collection("friends").document(to_uid),
+            {
+                "friendUid": to_uid,
+                "friendShortId": to_info["shortId"],
+                "friendName": to_info["name"],
+                "friendUsername": to_info["username"],
+                "friendAvatarUrl": to_info["avatarUrl"],
+                "addedAt": fb_firestore.SERVER_TIMESTAMP,
+                "addedVia": added_via,
+            },
+        )
+        tx.set(
+            conn_to.collection("friends").document(from_uid),
+            {
+                "friendUid": from_uid,
+                "friendShortId": from_info["shortId"],
+                "friendName": from_info["name"],
+                "friendUsername": from_info["username"],
+                "friendAvatarUrl": from_info["avatarUrl"],
+                "addedAt": fb_firestore.SERVER_TIMESTAMP,
+                "addedVia": added_via,
+            },
+        )
+        tx.set(
+            conn_from,
+            {"uid": from_uid, "friendCount": count_from + 1, "updatedAt": fb_firestore.SERVER_TIMESTAMP},
+            merge=True,
+        )
+        tx.set(
+            conn_to,
+            {"uid": to_uid, "friendCount": count_to + 1, "updatedAt": fb_firestore.SERVER_TIMESTAMP},
+            merge=True,
+        )
+        tx.update(req_ref, {"status": "accepted", "updatedAt": fb_firestore.SERVER_TIMESTAMP})
+
+    _accept_tx(transaction)
+    _mark_notification_handled(to_uid, f"fr_{request_id}", "handled")
+
+    notif = create_notification(
+        target_uid=from_uid,
+        notif_type="friend_accepted",
+        from_uid=to_uid,
+        from_name=to_info["name"],
+        title="Friend Request Accepted",
+        body=f"{to_info['name']} accepted your friend request",
+        payload={"friendUid": to_uid},
+        actionable=False,
+    )
+
+    return {
+        "status": "ACCEPTED",
+        "requestId": request_id,
+        "fromUid": from_uid,
+        "toUid": to_uid,
+        "fromName": from_info["name"],
+        "toName": to_info["name"],
+        "notification": notif,
+    }
+
+
+def remove_mutual_friend(uid_a: str, uid_b: str) -> Dict[str, Any]:
+    db = get_firestore_client()
+    if db is None:
+        return {"error": "FIREBASE_UNAVAILABLE", "message": "Database unavailable."}
+    if not uid_a or not uid_b or uid_a == uid_b:
+        return {"error": "INVALID_TARGET", "message": "Invalid friend UID."}
+
+    transaction = db.transaction()
+
+    @fb_firestore.transactional
+    def _remove_tx(tx):
+        conn_a = db.collection("connections").document(uid_a)
+        conn_b = db.collection("connections").document(uid_b)
+        snap_a = conn_a.get(transaction=tx)
+        snap_b = conn_b.get(transaction=tx)
+        f_ab = conn_a.collection("friends").document(uid_b)
+        f_ba = conn_b.collection("friends").document(uid_a)
+        has_ab = f_ab.get(transaction=tx).exists
+        has_ba = f_ba.get(transaction=tx).exists
+
+        if has_ab:
+            tx.delete(f_ab)
+            c_a = max(0, int((snap_a.to_dict() or {}).get("friendCount", 1) or 1) - 1)
+            tx.set(conn_a, {"uid": uid_a, "friendCount": c_a, "updatedAt": fb_firestore.SERVER_TIMESTAMP}, merge=True)
+        if has_ba:
+            tx.delete(f_ba)
+            c_b = max(0, int((snap_b.to_dict() or {}).get("friendCount", 1) or 1) - 1)
+            tx.set(conn_b, {"uid": uid_b, "friendCount": c_b, "updatedAt": fb_firestore.SERVER_TIMESTAMP}, merge=True)
+
+    _remove_tx(transaction)
+    return {"status": "REMOVED", "friendUid": uid_b}
+
+
+def count_pending_social(uid: str) -> Dict[str, int]:
+    db = get_firestore_client()
+    if db is None or not uid:
+        return {"pendingRequests": 0, "pendingInvites": 0}
+    try:
+        req_count = len(
+            list(
+                db.collection("friend_requests")
+                .where("toUid", "==", uid)
+                .where("status", "==", "pending")
+                .limit(50)
+                .stream()
+            )
+        )
+    except Exception:
+        req_count = 0
+    try:
+        inv_count = len(
+            list(
+                db.collection("match_invites")
+                .where("toUid", "==", uid)
+                .where("status", "==", "pending")
+                .limit(20)
+                .stream()
+            )
+        )
+    except Exception:
+        inv_count = 0
+    return {"pendingRequests": req_count, "pendingInvites": inv_count}
+
+
+def create_match_invite_doc(
+    *,
+    from_uid: str,
+    from_name: str,
+    to_uid: str,
+    to_name: str,
+    time_control: str,
+    is_rated: bool,
+    room_id: str,
+    ttl_seconds: int = 60,
+) -> Optional[Dict[str, Any]]:
+    db = get_firestore_client()
+    if db is None:
+        return None
+    from datetime import datetime, timedelta, timezone
+
+    now_dt = datetime.now(timezone.utc)
+    expires_at = now_dt + timedelta(seconds=ttl_seconds)
+    expire_ttl = now_dt + timedelta(days=1)
+
+    doc_ref = db.collection("match_invites").document()
+    data = {
+        "inviteId": doc_ref.id,
+        "fromUid": from_uid,
+        "fromName": from_name,
+        "toUid": to_uid,
+        "toName": to_name,
+        "timeControl": time_control,
+        "isRated": bool(is_rated),
+        "roomId": room_id,
+        "status": "pending",
+        "createdAt": fb_firestore.SERVER_TIMESTAMP,
+        "expiresAtMs": int(expires_at.timestamp() * 1000),
+        "expireAt": expire_ttl,
+    }
+    doc_ref.set(data)
+
+    notif = create_notification(
+        target_uid=to_uid,
+        notif_type="match_invite",
+        from_uid=from_uid,
+        from_name=from_name,
+        title="Match Challenge",
+        body=f"{from_name} challenged you ({time_control})",
+        payload={
+            "inviteId": doc_ref.id,
+            "roomId": room_id,
+            "timeControl": time_control,
+            "isRated": bool(is_rated),
+            "expiresAtMs": int(expires_at.timestamp() * 1000),
+        },
+        actionable=True,
+        ttl_days=1,
+        notif_id=f"inv_{doc_ref.id}",
+    )
+
+    return {
+        "inviteId": doc_ref.id,
+        "fromUid": from_uid,
+        "fromName": from_name,
+        "toUid": to_uid,
+        "toName": to_name,
+        "timeControl": time_control,
+        "isRated": bool(is_rated),
+        "roomId": room_id,
+        "status": "pending",
+        "expiresAtMs": int(expires_at.timestamp() * 1000),
+        "notification": notif,
+    }
+
+
+def update_match_invite_status(invite_id: str, new_status: str, target_uid: str = "") -> Optional[Dict[str, Any]]:
+    db = get_firestore_client()
+    if db is None or not invite_id:
+        return None
+    ref = db.collection("match_invites").document(invite_id)
+    snap = ref.get()
+    if not snap.exists:
+        return None
+    data = snap.to_dict() or {}
+    ref.update({"status": new_status, "updatedAt": fb_firestore.SERVER_TIMESTAMP})
+    resolved_target = target_uid or str(data.get("toUid") or "")
+    if resolved_target:
+        _mark_notification_handled(resolved_target, f"inv_{invite_id}", "handled")
+    return {**data, "status": new_status}
+
+
+def get_match_invite_doc(invite_id: str) -> Optional[Dict[str, Any]]:
+    db = get_firestore_client()
+    if db is None or not invite_id:
+        return None
+    snap = db.collection("match_invites").document(invite_id).get()
+    return snap.to_dict() if snap.exists else None
+

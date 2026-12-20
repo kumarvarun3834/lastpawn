@@ -17,6 +17,7 @@ import '../../core/widgets/match_control_panel_widget.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
 import '../bot/bot_roster_screen.dart';
 import '../bot/widgets/bot_preflight_panel.dart';
+import '../friends/friends_screen.dart';
 import '../learn/learn_tab_screen.dart';
 import '../profile/profile_tab_screen.dart';
 import '../puzzles/puzzles_map_screen.dart';
@@ -1128,6 +1129,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 child: RecentMatchesSection(showHeader: false),
                               ),
                             ),
+                          DashboardPanelRoute.friends => _buildRightPanelPage(
+                            title: 'FRIENDS & SOCIAL',
+                            subtitle:
+                                'Online friends, requests, and player search',
+                            onBackToPlayHub: () => provider.selectNavTab(0),
+                            child: FriendsScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                              isEmbedded: true,
+                            ),
+                          ),
                           DashboardPanelRoute.profile => _buildRightPanelPage(
                             title: 'PLAYER PROFILE',
                             subtitle: 'Rank, achievements, and preferences',
