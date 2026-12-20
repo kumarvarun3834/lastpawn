@@ -25,7 +25,7 @@ class ChessApiService {
     return statusCode == 402 || statusCode == 404 || statusCode >= 500;
   }
 
-  /// Checks server health status across primary (Fly.io) and fallback (Render).
+  /// Checks server health status across primary (Fly.io), secondary (Railway), and backup (Render).
   Future<bool> checkHealth() async {
     for (final baseUrl in _candidateBaseUrls()) {
       final url = '$baseUrl${ApiConfig.healthEndpoint}';
@@ -88,7 +88,7 @@ class ChessApiService {
     return {'error': 'NO_LEGAL_MOVES', 'message': 'No legal moves available'};
   }
 
-  /// Requests Stockfish Bot Move with Fly.io -> Render -> local Dart failover.
+  /// Requests Stockfish Bot Move with Fly.io -> Railway -> Render -> local Dart failover.
   Future<Map<String, dynamic>> getBotMove({
     required String fen,
     String difficulty = 'medium',
@@ -142,7 +142,7 @@ class ChessApiService {
     return _calculateLocalFallbackMove(fen);
   }
 
-  /// Requests Post-Match PGN Analysis with Fly.io -> Render failover.
+  /// Requests Post-Match PGN Analysis with Fly.io -> Railway -> Render failover.
   Future<Map<String, dynamic>> analyzeGame({
     required String pgn,
     String? userId,

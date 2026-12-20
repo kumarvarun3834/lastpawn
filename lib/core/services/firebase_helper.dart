@@ -5,6 +5,64 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../config/app_defaults.dart';
 
+/// Canonical permission keys stored under `admin/{uid}.permissions`.
+class AdminPermissions {
+  AdminPermissions._();
+
+  static const String allAccess = '*';
+  static const String panelView = 'panel.view';
+  static const String adminsRead = 'admins.read';
+  static const String adminsWrite = 'admins.write';
+  static const String adminsToggle = 'admins.toggle';
+  static const String adminsDelete = 'admins.delete';
+  static const String permissionsManage = 'permissions.manage';
+  static const String backendsRead = 'backends.read';
+  static const String usersRead = 'users.read';
+  static const String matchesRead = 'matches.read';
+
+  /// Ordered list of all Phase 1 permission keys enforced in rules & UI.
+  static const List<String> all = [
+    allAccess,
+    panelView,
+    adminsRead,
+    adminsWrite,
+    adminsToggle,
+    adminsDelete,
+    permissionsManage,
+    backendsRead,
+    usersRead,
+    matchesRead,
+  ];
+
+  static const Map<String, String> labels = {
+    allAccess: 'Full Access (*)',
+    panelView: 'Open Admin Panel',
+    adminsRead: 'View Admin Registry',
+    adminsWrite: 'Register & Rename Admins',
+    adminsToggle: 'Toggle Active Status',
+    adminsDelete: 'Remove Admins',
+    permissionsManage: 'Manage Permissions',
+    backendsRead: 'View Backend Health',
+    usersRead: 'View Users List',
+    matchesRead: 'View Recent Matches',
+  };
+
+  static const Map<String, List<String>> presets = {
+    'Full Access': [allAccess],
+    'Admin Manager': [
+      panelView,
+      adminsRead,
+      adminsWrite,
+      adminsToggle,
+      adminsDelete,
+      backendsRead,
+    ],
+    'Ops': [panelView, backendsRead],
+    'Moderator': [panelView, usersRead, matchesRead],
+    'Viewer': [panelView, adminsRead, backendsRead, usersRead, matchesRead],
+  };
+}
+
 /// FirebaseHelper service managing Firebase Authentication and Firestore CRUD operations
 /// with strict 2-document isolation:
 /// 1. `users/{uid}` -> User-Managed Profile (Editable by User)
@@ -322,7 +380,7 @@ class FirebaseHelper {
         final int currentWins = (data['wins'] as num?)?.toInt() ?? 0;
         final int currentLosses = (data['losses'] as num?)?.toInt() ?? 0;
 
-        final newElo = (currentElo + eloDelta).clamp(400, 3500);
+        final newElo = (currentElo + eloDelta).clamp(0, 3500);
         final newMatches = currentMatches + 1;
         final newWins = isWin ? currentWins + 1 : currentWins;
         final newLosses = (!isWin && !isDraw)
@@ -468,6 +526,187 @@ class FirebaseHelper {
     return _firestore
         .collection('stats')
         .orderBy('elo', descending: true)
+        .limit(limit)
+        .snapshots();
+  }
+
+  // ===============================================================
+  // Admin Registry (`admin/{uid}`) & Admin Panel Queries
+  // ===============================================================
+
+  /// Stream a single admin registry document (`admin/{uid}`)
+  Stream<DocumentSnapshot<Map<String, dynamic>>> streamAdminDoc(String uid) {
+    return _firestore.collection('admin').doc(uid).snapshots();
+  }
+
+  /// Stream whether [uid] is an **active** admin in `admin/{uid}`
+  Stream<bool> streamIsActiveAdmin(String uid) {
+    return streamAdminDoc(uid).map((doc) {
+      if (!doc.exists) return false;
+      final data = doc.data();
+      return (data?['active'] as bool?) ?? true;
+    });
+  }
+
+  /// Stream whether [uid] is an active admin (alias for [streamIsActiveAdmin])
+  Stream<bool> streamIsAdmin(String uid) => streamIsActiveAdmin(uid);
+
+  /// Parse the `permissions` array safely from an `admin/{uid}` document
+  static List<String> extractAdminPermissions(Map<String, dynamic>? data) {
+    final raw = data?['permissions'];
+    if (raw is List) {
+      return raw.whereType<String>().toList();
+    }
+    return const [];
+  }
+
+  /// Check whether an `admin/{uid}` document grants [permission] (requires active == true)
+  static bool hasAdminPermission(
+    Map<String, dynamic>? data,
+    String permission,
+  ) {
+    if (data == null) return false;
+    final isActive = (data['active'] as bool?) ?? true;
+    if (!isActive) return false;
+    final perms = extractAdminPermissions(data);
+    return perms.contains(AdminPermissions.allAccess) ||
+        perms.contains(permission);
+  }
+
+  /// Stream all registered admins under `admin/{uid}` (no orderBy so empty docs are included)
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamAdmins() {
+    return _firestore.collection('admin').snapshots();
+  }
+
+  /// Register a new admin under `admin/{uid}` with `name`, `active`, and `permissions`
+  Future<String?> registerAdmin({
+    required String uid,
+    required String name,
+    bool active = true,
+    List<String> permissions = const [],
+  }) async {
+    final actorUid = currentUserId;
+    if (actorUid == null || isAnonymous) {
+      return 'Sign in with an admin account first.';
+    }
+    final cleanUid = uid.trim();
+    final cleanName = name.trim();
+    if (cleanUid.isEmpty || cleanUid.length > 128) {
+      return 'Admin UID must be between 1 and 128 characters.';
+    }
+    if (cleanName.isNotEmpty && cleanName.length > 80) {
+      return 'Admin name must be 80 characters or fewer.';
+    }
+    if (permissions.length > 30) {
+      return 'Maximum 30 permissions allowed.';
+    }
+
+    try {
+      final docRef = _firestore.collection('admin').doc(cleanUid);
+      final existing = await docRef.get();
+      if (existing.exists) {
+        return 'This UID is already registered as an admin.';
+      }
+      final payload = <String, dynamic>{
+        'active': active,
+        'permissions': permissions.toSet().toList(),
+      };
+      if (cleanName.isNotEmpty) {
+        payload['name'] = cleanName;
+      }
+      await docRef.set(payload);
+      return null;
+    } on FirebaseException catch (e) {
+      return e.message ?? 'Permission denied (${e.code}).';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Update only the provided fields on `admin/{uid}` (avoids triggering unintended rule checks)
+  Future<String?> updateAdmin({
+    required String uid,
+    String? name,
+    bool? active,
+    List<String>? permissions,
+  }) async {
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) {
+      return 'Admin UID is required.';
+    }
+    final updates = <String, dynamic>{};
+
+    if (name != null) {
+      final cleanName = name.trim();
+      if (cleanName.isEmpty || cleanName.length > 80) {
+        return 'Admin name must be between 1 and 80 characters.';
+      }
+      updates['name'] = cleanName;
+    }
+    if (active != null) {
+      if (!active && cleanUid == currentUserId) {
+        return 'You cannot deactivate your own admin account.';
+      }
+      updates['active'] = active;
+    }
+    if (permissions != null) {
+      if (permissions.length > 30) {
+        return 'Maximum 30 permissions allowed.';
+      }
+      updates['permissions'] = permissions.toSet().toList();
+    }
+
+    if (updates.isEmpty) {
+      return null;
+    }
+
+    try {
+      await _firestore.collection('admin').doc(cleanUid).update(updates);
+      return null;
+    } on FirebaseException catch (e) {
+      return e.message ?? 'Permission denied (${e.code}).';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Toggle active admin status under `admin/{uid}` (prevents self-deactivation)
+  Future<String?> setAdminActive({required String uid, required bool active}) {
+    return updateAdmin(uid: uid, active: active);
+  }
+
+  /// Remove an admin document from `admin/{uid}` (cannot remove self)
+  Future<String?> removeAdmin(String uid) async {
+    final cleanUid = uid.trim();
+    if (cleanUid == currentUserId) {
+      return 'You cannot remove your own admin account.';
+    }
+    try {
+      await _firestore.collection('admin').doc(cleanUid).delete();
+      return null;
+    } on FirebaseException catch (e) {
+      return e.message ?? 'Permission denied (${e.code}).';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Stream registered player profiles for the Admin Panel
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamAllUsers({int limit = 50}) {
+    return _firestore
+        .collection('users')
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots();
+  }
+
+  /// Stream recent matches for the Admin Panel
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamRecentMatches({
+    int limit = 30,
+  }) {
+    return _firestore
+        .collection('matches')
+        .orderBy('timestamp', descending: true)
         .limit(limit)
         .snapshots();
   }

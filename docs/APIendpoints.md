@@ -9,10 +9,11 @@ This document details the REST API endpoints, Socket.IO WebSocket events, and re
 | Environment | Base HTTP URL | Base WebSocket URL |
 | :--- | :--- | :--- |
 | **Production Primary (Fly.io)** | `https://lastpawn-api.fly.dev` | `wss://lastpawn-api.fly.dev` |
-| **Production Fallback (Render)** | `https://lastpawn-api.onrender.com` *(via `render.yaml`, override with `--dart-define=RENDER_BACKEND_URL=...`)* | `wss://lastpawn-api.onrender.com` |
+| **Production Secondary (Railway)** | `https://lastpawn-api-production.up.railway.app` | `wss://lastpawn-api-production.up.railway.app` |
+| **Production Backup (Render)** | `https://lastpawn-api.onrender.com` *(from `varun3834/lastpawn-backend`)* | `wss://lastpawn-api.onrender.com` |
 | **Local Development** | `http://10.0.2.2:7860` (Android) / `http://localhost:7860` (Desktop/Web) | `ws://10.0.2.2:7860` / `ws://localhost:7860` |
 
-* **Failover:** `ChessApiService` and `PvPSocketService` automatically try Fly.io first and fail over to Render on connection error, timeout, HTTP `402`/`404`/`5xx`. Override URLs with `--dart-define=FLY_BACKEND_URL=...` / `--dart-define=RENDER_BACKEND_URL=...`.
+* **Failover:** `ChessApiService` and `PvPSocketService` automatically try Fly.io -> Railway -> Render on connection error, timeout, HTTP `402`/`404`/`5xx`. Override URLs with `--dart-define=FLY_BACKEND_URL=...`, `--dart-define=RAILWAY_BACKEND_URL=...`, or `--dart-define=RENDER_BACKEND_URL=...`.
 * **Protocol & Transports:** Socket.IO v4+ using `['websocket']` transport.
 
 ---

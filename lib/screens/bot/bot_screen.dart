@@ -322,24 +322,22 @@ class _BotScreenState extends State<BotScreen> {
       legalMovesForSelected: legalMovesForSelected,
       isFlipped: isFlipped,
       activeMoveIndex: _viewingMoveIndex,
-      topPlayerName: isFlipped ? 'Player' : '$botNameLabel BOT',
-      bottomPlayerName: isFlipped ? '$botNameLabel BOT' : 'Player',
-      topTimeSeconds: isFlipped ? playerTimeSeconds : botTimeSeconds,
-      bottomTimeSeconds: isFlipped ? botTimeSeconds : playerTimeSeconds,
-      topIsActive:
-          activeBoard.currentTurn == (isFlipped ? playerColor : botColor),
-      bottomIsActive:
-          activeBoard.currentTurn == (isFlipped ? botColor : playerColor),
-      topCapturedPieces: isFlipped
-          ? activeBoard.capturedBlackPieces
-          : activeBoard.capturedWhitePieces,
-      bottomCapturedPieces: isFlipped
+      topPlayerName: '$botNameLabel BOT',
+      bottomPlayerName: 'Player',
+      topTimeSeconds: botTimeSeconds,
+      bottomTimeSeconds: playerTimeSeconds,
+      topIsActive: activeBoard.currentTurn == botColor,
+      bottomIsActive: activeBoard.currentTurn == playerColor,
+      topCapturedPieces: botColor == PieceColor.white
           ? activeBoard.capturedWhitePieces
           : activeBoard.capturedBlackPieces,
-      topIsWinner: isFlipped ? playerWon : botWon,
-      topIsLoser: isFlipped ? botWon : playerWon,
-      bottomIsWinner: isFlipped ? botWon : playerWon,
-      bottomIsLoser: isFlipped ? playerWon : botWon,
+      bottomCapturedPieces: playerColor == PieceColor.white
+          ? activeBoard.capturedWhitePieces
+          : activeBoard.capturedBlackPieces,
+      topIsWinner: botWon,
+      topIsLoser: playerWon,
+      bottomIsWinner: playerWon,
+      bottomIsLoser: botWon,
       isGameOver: isGameOver,
       gameOverTitle: playerWon
           ? 'VICTORY! YOU CHECKMATED $botNameLabel 🎉'

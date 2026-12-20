@@ -1,10 +1,12 @@
-/// Centralized Backend API and WebSocket Event Configuration with Dual-Hosting Failover.
+/// Centralized Backend API and WebSocket Event Configuration with 3-Tier Failover.
 ///
 /// Primary host: Fly.io (`https://lastpawn-api.fly.dev`) — used while credits remain.
-/// Fallback host: Render (`https://lastpawn-api.onrender.com`) — automatically tried when Fly.io is unreachable or out of credits.
+/// Secondary host: Railway (`https://lastpawn-api-production.up.railway.app`) — first failover host.
+/// Backup host: Render (`https://lastpawn-api.onrender.com`) — tertiary failover host (configured via `render.yaml`).
 ///
-/// Both URLs can be overridden at build time with:
+/// All URLs can be overridden at build time with:
 /// `--dart-define=FLY_BACKEND_URL=https://...`
+/// `--dart-define=RAILWAY_BACKEND_URL=https://...`
 /// `--dart-define=RENDER_BACKEND_URL=https://...`
 class ApiConfig {
   /// Primary Hosted Backend URL (Fly.io)
@@ -13,18 +15,28 @@ class ApiConfig {
     defaultValue: 'https://lastpawn-api.fly.dev',
   );
 
-  /// Secondary Fallback Backend URL (Render)
+  /// Secondary Fallback Backend URL (Railway)
   static const String fallbackBackendUrl = String.fromEnvironment(
+    'RAILWAY_BACKEND_URL',
+    defaultValue: 'https://lastpawn-api-production.up.railway.app',
+  );
+
+  /// Tertiary Backup Backend URL (Render)
+  static const String backupBackendUrl = String.fromEnvironment(
     'RENDER_BACKEND_URL',
     defaultValue: 'https://lastpawn-api.onrender.com',
   );
 
   static String _activeBaseUrl = primaryBackendUrl;
 
-  /// Ordered list of backend base URLs to try (primary first, then fallback).
+  /// Ordered list of backend base URLs to try (primary -> secondary -> backup).
   static List<String> get backendBaseUrls {
     final urls = <String>[];
-    for (final raw in [primaryBackendUrl, fallbackBackendUrl]) {
+    for (final raw in [
+      primaryBackendUrl,
+      fallbackBackendUrl,
+      backupBackendUrl,
+    ]) {
       final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
       if (trimmed.isNotEmpty && !urls.contains(trimmed)) {
         urls.add(trimmed);

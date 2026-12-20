@@ -98,7 +98,7 @@ class PvPSocketService {
       _isConnected = false;
       debugPrint('[PvPSocketService] Connection Error on $wsUrl: $data');
 
-      // Automatic failover to next configured host (e.g., Fly.io -> Render)
+      // Automatic failover to next configured host (Fly.io -> Railway -> Render)
       final nextHost = ApiConfig.backendBaseUrls.cast<String?>().firstWhere(
         (u) => u != null && !_attemptedBaseUrls.contains(u),
         orElse: () => null,

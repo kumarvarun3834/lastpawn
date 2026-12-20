@@ -1,6 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_defaults.dart';
 import '../../core/providers/navigation_state_provider.dart';
+import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../dashboard/widgets/game_setup_modal.dart';
 import 'widgets/bot_card_widget.dart';
@@ -220,16 +223,46 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
     },
   ];
 
-  static const List<String> _recommendedIds = [
-    'pawnster',
-    'blitz',
-    'hex',
-    'reaper',
-    'the_last_pawn',
-  ];
+  int _computeTargetElo({
+    required int playerElo,
+    required int totalMatches,
+    required int wins,
+  }) {
+    if (totalMatches < 3) {
+      return playerElo;
+    }
+    final double winRate = wins / totalMatches;
+    if (winRate >= 0.65) {
+      return (playerElo + 100).clamp(0, 2850);
+    }
+    if (winRate <= 0.35) {
+      return (playerElo - 100).clamp(0, 2850);
+    }
+    return playerElo;
+  }
 
-  List<Map<String, dynamic>> _getRecommendedBots() {
-    return _allBots.where((b) => _recommendedIds.contains(b['id'])).toList();
+  List<Map<String, dynamic>> _getRecommendedBots(
+    int targetElo, {
+    int count = 5,
+  }) {
+    final sorted = [..._allBots]
+      ..sort((a, b) {
+        final diffA = ((a['elo'] as int) - targetElo).abs();
+        final diffB = ((b['elo'] as int) - targetElo).abs();
+        if (diffA != diffB) return diffA.compareTo(diffB);
+        return (a['elo'] as int).compareTo(b['elo'] as int);
+      });
+    final picks = sorted.take(count).toList()
+      ..sort((a, b) => (a['elo'] as int).compareTo(b['elo'] as int));
+    return picks;
+  }
+
+  String _leagueForElo(int elo) {
+    if (elo <= 750) return 'ultra_beginner';
+    if (elo <= 1100) return 'beginner';
+    if (elo <= 1600) return 'competitive';
+    if (elo <= 2200) return 'elite';
+    return 'legendary';
   }
 
   List<Map<String, dynamic>> _getBotsByLeague(String league) {
@@ -263,7 +296,66 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final recommendedBots = _getRecommendedBots();
+    final firebase = FirebaseHelper();
+    final uid = firebase.currentUserId;
+
+    if (uid == null || firebase.isAnonymous) {
+      return _buildScaffold(
+        context: context,
+        playerElo: AppDefaults.playerElo,
+        totalMatches: 0,
+        wins: 0,
+        isProfileLoaded: false,
+      );
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: firebase.streamUserStats(uid),
+      builder: (context, snapshot) {
+        final statsData = snapshot.data?.data();
+        final playerElo =
+            (statsData?['elo'] as num?)?.toInt() ?? AppDefaults.playerElo;
+        final totalMatches = (statsData?['totalMatches'] as num?)?.toInt() ?? 0;
+        final wins = (statsData?['wins'] as num?)?.toInt() ?? 0;
+
+        return _buildScaffold(
+          context: context,
+          playerElo: playerElo,
+          totalMatches: totalMatches,
+          wins: wins,
+          isProfileLoaded: snapshot.hasData && statsData != null,
+        );
+      },
+    );
+  }
+
+  Widget _buildScaffold({
+    required BuildContext context,
+    required int playerElo,
+    required int totalMatches,
+    required int wins,
+    required bool isProfileLoaded,
+  }) {
+    final targetElo = _computeTargetElo(
+      playerElo: playerElo,
+      totalMatches: totalMatches,
+      wins: wins,
+    );
+    final recommendedBots = _getRecommendedBots(targetElo);
+    final recommendedLeague = _leagueForElo(targetElo);
+    final eloDiff = targetElo - playerElo;
+    final String recommendationSubtitle;
+    if (!isProfileLoaded) {
+      recommendationSubtitle = 'Starter picks ($playerElo Elo)';
+    } else if (eloDiff > 0) {
+      recommendationSubtitle =
+          'Matched to your profile ($playerElo Elo • +$eloDiff challenge)';
+    } else if (eloDiff < 0) {
+      recommendationSubtitle =
+          'Matched to your profile ($playerElo Elo • warm-up)';
+    } else {
+      recommendationSubtitle = 'Matched to your profile ($playerElo Elo)';
+    }
 
     final mainContent = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -300,15 +392,30 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
             const SizedBox(height: 16),
           ],
 
-          // 1. Recommended Bots Section
-          const Text(
-            'RECOMMENDED BOTS',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: AppColors.gold,
-              letterSpacing: 1.5,
-            ),
+          // 1. Recommended Bots Section (based on player profile Elo & win rate)
+          Row(
+            children: [
+              const Text(
+                'RECOMMENDED BOTS',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  recommendationSubtitle,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.ivoryMuted,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
 
@@ -358,27 +465,31 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
           _buildLeagueDropdown(
             'Ultra-Beginner League (10-750 Elo)',
             'ultra_beginner',
-            true,
+            recommendedLeague == 'ultra_beginner',
           ),
           const SizedBox(height: 8),
           _buildLeagueDropdown(
             'Beginner League (800-1100 Elo)',
             'beginner',
-            false,
+            recommendedLeague == 'beginner',
           ),
           const SizedBox(height: 8),
           _buildLeagueDropdown(
             'Competitive League (1200-1600 Elo)',
             'competitive',
-            false,
+            recommendedLeague == 'competitive',
           ),
           const SizedBox(height: 8),
-          _buildLeagueDropdown('Elite League (1700-2200 Elo)', 'elite', false),
+          _buildLeagueDropdown(
+            'Elite League (1700-2200 Elo)',
+            'elite',
+            recommendedLeague == 'elite',
+          ),
           const SizedBox(height: 8),
           _buildLeagueDropdown(
             'Legendary League (2300-2800+ Elo)',
             'legendary',
-            false,
+            recommendedLeague == 'legendary',
           ),
         ],
       ),
@@ -428,6 +539,7 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
+          key: ValueKey('${leagueKey}_$initiallyExpanded'),
           initiallyExpanded: initiallyExpanded,
           iconColor: leagueColor,
           collapsedIconColor: AppColors.ivoryMuted,

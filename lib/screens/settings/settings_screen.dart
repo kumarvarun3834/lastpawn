@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_defaults.dart';
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
+import '../admin/admin_panel_screen.dart';
 import '../auth/auth_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -359,7 +360,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 36),
+                      const SizedBox(height: 24),
+
+                      // 3. Admin Panel Entry (Visible only to active admins in admin/{uid})
+                      if (!isGuest && user != null)
+                        StreamBuilder<bool>(
+                          stream: FirebaseHelper().streamIsActiveAdmin(
+                            user.uid,
+                          ),
+                          builder: (context, snapshot) {
+                            if (snapshot.data != true) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'ADMINISTRATION',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.gold,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Card(
+                                  color: AppColors.surfaceCard,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: const BorderSide(
+                                      color: AppColors.gold,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: ListTile(
+                                    leading: const Icon(
+                                      Icons.admin_panel_settings,
+                                      color: AppColors.gold,
+                                    ),
+                                    title: const Text(
+                                      'Admin Panel',
+                                      style: TextStyle(
+                                        color: AppColors.ivory,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    subtitle: const Text(
+                                      'Admin registry (admin/uid), backend health & activity',
+                                      style: TextStyle(
+                                        color: AppColors.ivoryMuted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right,
+                                      color: AppColors.gold,
+                                    ),
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              const AdminPanelScreen(),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                              ],
+                            );
+                          },
+                        ),
 
                       // Footer Engine Info
                       const Center(
