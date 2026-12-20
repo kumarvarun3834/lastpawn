@@ -46,10 +46,10 @@ class _UnifiedSideRollOverlayState extends State<UnifiedSideRollOverlay>
         ?.toInt();
 
     final revealDelayMs = revealAt != null
-        ? (revealAt - serverNow).clamp(400, 2600)
-        : 1500;
+        ? (revealAt - serverNow).clamp(2000, 3000)
+        : 2500;
     final postRevealMs = (startsAt != null && revealAt != null)
-        ? (startsAt - revealAt).clamp(500, 1500)
+        ? (startsAt - revealAt).clamp(600, 1200)
         : 850;
 
     _controller = AnimationController(

@@ -207,6 +207,7 @@ class _GameSetupModalState extends State<GameSetupModal> {
               initialTimeSeconds: timeSeconds,
               preferredColor: resolvedColor,
               isRated: _isRated,
+              autoStartSearch: true,
             ),
           ),
         );

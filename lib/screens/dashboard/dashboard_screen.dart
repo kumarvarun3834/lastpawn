@@ -25,7 +25,6 @@ import '../pvp/local/widgets/pawn_promotion_dialog.dart';
 import '../pvp/online/online_pvp_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_tab_screen.dart';
-import 'widgets/color_selection_animation_dialog.dart';
 import 'widgets/desktop_right_panel.dart';
 import 'widgets/game_mode_card.dart';
 import 'widgets/game_setup_modal.dart';
@@ -623,17 +622,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       preferredColor = PieceColor.black;
     }
 
-    ColorSelectionAnimationDialog.show(context, _quickPlaySide, () {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => OnlinePvPScreen(
-            initialTimeSeconds: _quickPlayMinutes * 60,
-            preferredColor: preferredColor,
-          ),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => OnlinePvPScreen(
+          initialTimeSeconds: _quickPlayMinutes * 60,
+          preferredColor: preferredColor,
+          autoStartSearch: true,
         ),
-      );
-    });
+      ),
+    );
   }
 
   @override

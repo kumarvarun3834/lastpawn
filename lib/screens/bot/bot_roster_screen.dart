@@ -23,6 +23,33 @@ class BotRosterScreen extends StatefulWidget {
     return null;
   }
 
+  /// Returns [count] distinct bots ordered around [targetElo] (easier, matched, harder).
+  static List<Map<String, dynamic>> suggestBotsNearElo(
+    int targetElo, {
+    int count = 3,
+  }) {
+    final bots = _BotRosterScreenState._allBots;
+    if (bots.isEmpty || count <= 0) return const [];
+    final effectiveElo = targetElo > 0 ? targetElo : 1200;
+
+    int closestIdx = 0;
+    int bestDiff = ((bots[0]['elo'] as int) - effectiveElo).abs();
+    for (int i = 1; i < bots.length; i++) {
+      final diff = ((bots[i]['elo'] as int) - effectiveElo).abs();
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        closestIdx = i;
+      }
+    }
+
+    int start = closestIdx - (count ~/ 2);
+    if (start < 0) start = 0;
+    if (start + count > bots.length) {
+      start = (bots.length - count).clamp(0, bots.length);
+    }
+    return bots.sublist(start, (start + count).clamp(0, bots.length));
+  }
+
   @override
   State<BotRosterScreen> createState() => _BotRosterScreenState();
 }

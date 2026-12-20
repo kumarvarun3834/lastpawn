@@ -22,6 +22,11 @@ class PvPSocketService {
   Timer? _pingTimer;
   int _serverOffsetMs = 0;
 
+  // Pending actions queued while the WebSocket is still connecting (e.g. cold start)
+  final List<(String, Map<String, dynamic>)> _pendingEmits = [];
+  String? _activeRoomId;
+  String? _activePlayerToken;
+
   bool get isConnected => _isConnected;
   bool get isConnecting => _isConnecting;
   String? get socketId => _socket?.id;
@@ -177,6 +182,7 @@ class PvPSocketService {
       );
       _startPingLoop();
       await identify();
+      _flushPendingEmits();
     });
 
     _socket!.onDisconnect((_) {
@@ -322,6 +328,54 @@ class PvPSocketService {
     });
   }
 
+  void _emitOrQueue(String event, Map<String, dynamic> payload) {
+    if (_isConnected && _socket != null) {
+      _socket!.emit(event, payload);
+      return;
+    }
+    if (event == ApiConfig.eventAttachRoom ||
+        event == ApiConfig.eventReconnect) {
+      _pendingEmits.removeWhere(
+        (entry) => entry.$1 == event && entry.$2['roomId'] == payload['roomId'],
+      );
+    }
+    _pendingEmits.add((event, payload));
+    connect();
+  }
+
+  void _flushPendingEmits() {
+    if (!_isConnected || _socket == null) return;
+    final queued = List<(String, Map<String, dynamic>)>.from(_pendingEmits);
+    _pendingEmits.clear();
+    bool flushedActiveAttach = false;
+    for (final entry in queued) {
+      if (entry.$1 == ApiConfig.eventAttachRoom &&
+          entry.$2['roomId'] == _activeRoomId) {
+        flushedActiveAttach = true;
+      }
+      _socket!.emit(entry.$1, entry.$2);
+    }
+    if (!flushedActiveAttach &&
+        _activeRoomId != null &&
+        _activePlayerToken != null &&
+        _activePlayerToken!.isNotEmpty) {
+      _socket!.emit(ApiConfig.eventAttachRoom, {
+        'roomId': _activeRoomId,
+        'playerToken': _activePlayerToken,
+      });
+    }
+  }
+
+  void clearActiveRoom() {
+    _activeRoomId = null;
+    _activePlayerToken = null;
+    _pendingEmits.removeWhere(
+      (entry) =>
+          entry.$1 == ApiConfig.eventAttachRoom ||
+          entry.$1 == ApiConfig.eventReconnect,
+    );
+  }
+
   void createRoom({
     required String displayName,
     String timeControl = '10+0',
@@ -338,7 +392,7 @@ class PvPSocketService {
     if (idToken != null && idToken.isNotEmpty) {
       payload['idToken'] = idToken;
     }
-    _socket?.emit(ApiConfig.eventCreateRoom, payload);
+    _emitOrQueue(ApiConfig.eventCreateRoom, payload);
   }
 
   void joinRoom({
@@ -357,7 +411,7 @@ class PvPSocketService {
     if (joinToken != null && joinToken.isNotEmpty) {
       payload['joinToken'] = joinToken;
     }
-    _socket?.emit(
+    _emitOrQueue(
       joinToken != null && joinToken.isNotEmpty
           ? ApiConfig.eventJoinQrRoom
           : ApiConfig.eventJoinRoom,
@@ -366,14 +420,18 @@ class PvPSocketService {
   }
 
   void attachRoom({required String roomId, required String playerToken}) {
-    _socket?.emit(ApiConfig.eventAttachRoom, {
+    _activeRoomId = roomId;
+    _activePlayerToken = playerToken;
+    _emitOrQueue(ApiConfig.eventAttachRoom, {
       'roomId': roomId,
       'playerToken': playerToken,
     });
   }
 
   void reconnectRoom({required String roomId, required String playerToken}) {
-    _socket?.emit(ApiConfig.eventReconnect, {
+    _activeRoomId = roomId;
+    _activePlayerToken = playerToken;
+    _emitOrQueue(ApiConfig.eventReconnect, {
       'roomId': roomId,
       'playerToken': playerToken,
     });
@@ -426,6 +484,9 @@ class PvPSocketService {
 
   void disconnect() {
     _pingTimer?.cancel();
+    _pendingEmits.clear();
+    _activeRoomId = null;
+    _activePlayerToken = null;
     _socket?.disconnect();
     _socket?.dispose();
     _socket = null;
