@@ -6,10 +6,12 @@ import '../../core/engine/models/chess_move.dart';
 import '../../core/engine/models/game_status.dart';
 import '../../core/engine/models/piece.dart';
 import '../../core/providers/navigation_state_provider.dart';
+import '../../core/services/chess_api_service.dart';
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../core/widgets/game_view_template_widget.dart';
+import '../../core/widgets/match_control_panel_widget.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
 import '../bot/bot_roster_screen.dart';
 import '../learn/learn_tab_screen.dart';
@@ -33,11 +35,13 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final ChessApiService _apiService = ChessApiService();
   late ChessBoard _previewBoard;
   BoardSquare? _selectedSquare;
   List<ChessMove> _legalMoves = [];
   int _viewingMoveIndex = -1; // -1 means live current turn
   bool _hideGameOverOverlay = false;
+  bool _isBotCalculating = false;
 
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
@@ -47,6 +51,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _previewBoard = ChessBoard();
+  }
+
+  void _triggerActiveBotMove() async {
+    final navProvider = NavigationStateProvider();
+    if (!navProvider.isMatchRunning ||
+        navProvider.activeMatchMode != GameModeType.bot) {
+      return;
+    }
+
+    final botColor = navProvider.activeMatchPlayerColor == PieceColor.white
+        ? PieceColor.black
+        : PieceColor.white;
+
+    if (_previewBoard.currentTurn != botColor) return;
+
+    setState(() => _isBotCalculating = true);
+    final currentFen = _previewBoard.toFen();
+    final result = await _apiService.getBotMove(
+      fen: currentFen,
+      botId: navProvider.activeMatchBotId,
+    );
+
+    if (!mounted) return;
+    setState(() => _isBotCalculating = false);
+
+    if (result.containsKey('san')) {
+      final updatedFen = result['fen'];
+      if (updatedFen != null) {
+        setState(() {
+          _previewBoard.loadFen(updatedFen);
+        });
+      }
+    }
   }
 
   void _resetPreviewBoard() {
@@ -83,6 +120,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _viewingMoveIndex = -1;
           _hideGameOverOverlay = false;
         });
+
+        final navProvider = NavigationStateProvider();
+        if (navProvider.isMatchRunning &&
+            navProvider.activeMatchMode == GameModeType.bot) {
+          _triggerActiveBotMove();
+        }
         return;
       }
     }
@@ -192,35 +235,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDesktop = MediaQuery.of(context).size.width >= 800;
+
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 44,
-        leading: IconButton(
-          iconSize: 20,
-          icon: const Icon(Icons.menu, color: AppColors.gold),
-          onPressed: () {
-            debugPrint('[DEV CLICK] Hamburger menu clicked in Dashboard');
-            widget.onOpenDrawer?.call();
-          },
-        ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            AppLogo(size: 24, showBorder: false),
-            SizedBox(width: 8),
-            Text(
-              'LAST PAWN',
-              style: TextStyle(
-                color: AppColors.gold,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                letterSpacing: 1.2,
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              toolbarHeight: 44,
+              leading: IconButton(
+                iconSize: 20,
+                icon: const Icon(Icons.menu, color: AppColors.gold),
+                onPressed: () {
+                  debugPrint('[DEV CLICK] Hamburger menu clicked in Dashboard');
+                  widget.onOpenDrawer?.call();
+                },
               ),
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  AppLogo(size: 24, showBorder: false),
+                  SizedBox(width: 8),
+                  Text(
+                    'LAST PAWN',
+                    style: TextStyle(
+                      color: AppColors.gold,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: AppColors.surfaceDark,
             ),
-          ],
-        ),
-        backgroundColor: AppColors.surfaceDark,
-      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -415,6 +462,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ? _previewBoard
                   : _previewBoard.getBoardAtMoveIndex(_viewingMoveIndex);
 
+              final navProvider = NavigationStateProvider();
+              final bool isMatch = navProvider.isMatchRunning;
+              final String topName = isMatch
+                  ? (navProvider.activeMatchBotId != null
+                        ? '${navProvider.activeMatchBotId!.toUpperCase()} BOT'
+                        : 'Opponent')
+                  : 'Black Player';
+              final String bottomName = isMatch ? 'Player 1' : 'White Player';
+              final int timeSecs = isMatch
+                  ? navProvider.activeMatchTimeSeconds
+                  : 0;
+
               return Row(
                 children: [
                   // Left Side: Template Game Board View
@@ -425,10 +484,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       selectedSquare: _selectedSquare,
                       legalMovesForSelected: _legalMoves,
                       activeMoveIndex: _viewingMoveIndex,
-                      topPlayerName: 'Black Player',
-                      bottomPlayerName: 'White Player',
-                      topTimeSeconds: 0,
-                      bottomTimeSeconds: 0,
+                      topPlayerName: topName,
+                      bottomPlayerName: bottomName,
+                      topTimeSeconds: timeSecs,
+                      bottomTimeSeconds: timeSecs,
                       topIsActive: activeBoard.currentTurn == PieceColor.black,
                       bottomIsActive:
                           activeBoard.currentTurn == PieceColor.white,
@@ -461,13 +520,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 1,
                     color: AppColors.surfaceCard,
                   ),
-                  // Right Side: Provider-Driven Panel Routing
+                  // Right Side: Match Control Panel (during active gameplay) OR Options Menu (during setup/navigation)
                   Expanded(
                     flex: 1,
                     child: ListenableBuilder(
                       listenable: NavigationStateProvider(),
                       builder: (context, _) {
                         final provider = NavigationStateProvider();
+
+                        if (provider.isMatchRunning) {
+                          final String botName =
+                              provider.activeMatchBotId != null
+                              ? '${provider.activeMatchBotId!.toUpperCase()} BOT'
+                              : 'Opponent';
+
+                          return MatchControlPanelWidget(
+                            opponentName: botName,
+                            opponentElo: 1400,
+                            statusQuote: _isBotCalculating
+                                ? '$botName is calculating...'
+                                : 'Match in progress. Stay focused!',
+                            moveHistory: _previewBoard.moveHistory,
+                            activeMoveIndex: _viewingMoveIndex,
+                            isGameOver: isCheckmate || isStalemate,
+                            resultTitle: isCheckmate
+                                ? '$winnerName WINS 🏆'
+                                : (isStalemate ? 'DRAW 🤝' : null),
+                            onSelectMove: _onSelectMoveIndex,
+                            onStepBack: _onStepBack,
+                            onStepForward: _onStepForward,
+                            onJumpToLive: _onJumpToLive,
+                            onEndMatch: () {
+                              provider.endMatch();
+                              _resetPreviewBoard();
+                            },
+                          );
+                        }
+
                         switch (provider.currentRoute) {
                           case DashboardPanelRoute.botRoster:
                             return BotRosterScreen(

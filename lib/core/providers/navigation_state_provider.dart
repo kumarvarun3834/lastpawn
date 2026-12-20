@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/engine/models/piece.dart';
 import '../../screens/dashboard/widgets/game_setup_modal.dart';
 
 enum DashboardPanelRoute {
@@ -23,10 +24,44 @@ class NavigationStateProvider extends ChangeNotifier {
   String? _selectedBotId;
   int _activeNavIndex = 0;
 
+  // Active Match State for Left-Side Gaming Board
+  bool _isMatchRunning = false;
+  GameModeType _activeMatchMode = GameModeType.local;
+  String? _activeMatchBotId;
+  int _activeMatchTimeSeconds = 600;
+  PieceColor _activeMatchPlayerColor = PieceColor.white;
+
   DashboardPanelRoute get currentRoute => _currentRoute;
   GameModeType get selectedMode => _selectedMode;
   String? get selectedBotId => _selectedBotId;
   int get activeNavIndex => _activeNavIndex;
+
+  bool get isMatchRunning => _isMatchRunning;
+  GameModeType get activeMatchMode => _activeMatchMode;
+  String? get activeMatchBotId => _activeMatchBotId;
+  int get activeMatchTimeSeconds => _activeMatchTimeSeconds;
+  PieceColor get activeMatchPlayerColor => _activeMatchPlayerColor;
+
+  void startMatch({
+    required GameModeType mode,
+    String? botId,
+    int timeSeconds = 600,
+    PieceColor playerColor = PieceColor.white,
+  }) {
+    _activeMatchMode = mode;
+    _activeMatchBotId = botId;
+    _activeMatchTimeSeconds = timeSeconds;
+    _activeMatchPlayerColor = playerColor;
+    _isMatchRunning = true;
+    _currentRoute = DashboardPanelRoute.home;
+    notifyListeners();
+  }
+
+  void endMatch() {
+    _isMatchRunning = false;
+    _activeMatchBotId = null;
+    notifyListeners();
+  }
 
   void selectNavTab(int index) {
     _activeNavIndex = index;

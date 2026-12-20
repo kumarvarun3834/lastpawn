@@ -388,21 +388,25 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
       return Container(color: AppColors.backgroundDark, child: mainContent);
     }
 
+    final bool isDesktop = MediaQuery.of(context).size.width >= 800;
+
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
-      appBar: AppBar(
-        toolbarHeight: 44,
-        title: const Text(
-          'SELECT BOT OPPONENT',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppColors.gold,
-            letterSpacing: 1.2,
-          ),
-        ),
-        backgroundColor: AppColors.surfaceDark,
-      ),
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              toolbarHeight: 44,
+              title: const Text(
+                'SELECT BOT OPPONENT',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              backgroundColor: AppColors.surfaceDark,
+            ),
       body: SafeArea(child: mainContent),
     );
   }

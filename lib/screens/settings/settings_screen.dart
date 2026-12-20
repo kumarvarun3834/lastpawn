@@ -22,22 +22,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final user = FirebaseHelper().currentUser;
     final bool isGuest = FirebaseHelper().isAnonymous;
+    final bool isDesktop = MediaQuery.of(context).size.width >= 800;
 
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 44,
-        title: const Text(
-          'SETTINGS & ACCOUNT',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppColors.gold,
-            letterSpacing: 1.2,
-          ),
-        ),
-        backgroundColor: AppColors.surfaceDark,
-        iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
-      ),
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              toolbarHeight: 44,
+              title: const Text(
+                'SETTINGS & ACCOUNT',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              backgroundColor: AppColors.surfaceDark,
+              iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
+            ),
       backgroundColor: AppColors.backgroundDark,
       body: SafeArea(
         child: LayoutBuilder(

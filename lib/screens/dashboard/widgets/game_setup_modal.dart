@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/engine/models/piece.dart';
+import '../../../../core/providers/navigation_state_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../bot/bot_screen.dart';
 import '../../pvp/local/local_pvp_screen.dart';
@@ -155,11 +156,22 @@ class _GameSetupModalState extends State<GameSetupModal> {
     debugPrint(
       '[DEV CLICK] GameSetupModal: PLAY NOW clicked for mode ${widget.mode} (time: $_selectedTimeMinutes min, side: $_selectedSide)',
     );
-    if (!widget.isEmbedded) {
-      Navigator.pop(context); // Close modal if popped
-    }
-    final resolvedColor = _resolvePlayerColor();
+    final resolvedColor = _resolvePlayerColor() ?? PieceColor.white;
     final timeSeconds = _selectedTimeMinutes * 60;
+    final bool isWide = MediaQuery.of(context).size.width >= 800;
+
+    if (widget.isEmbedded || isWide) {
+      NavigationStateProvider().startMatch(
+        mode: widget.mode,
+        botId: widget.initialBotId,
+        timeSeconds: timeSeconds,
+        playerColor: resolvedColor,
+      );
+      if (!widget.isEmbedded) {
+        Navigator.pop(context);
+      }
+      return;
+    }
 
     switch (widget.mode) {
       case GameModeType.bot:
@@ -169,7 +181,7 @@ class _GameSetupModalState extends State<GameSetupModal> {
             builder: (context) => BotScreen(
               initialTimeSeconds: timeSeconds,
               botId: widget.initialBotId,
-              playerColor: resolvedColor ?? PieceColor.white,
+              playerColor: resolvedColor,
             ),
           ),
         );

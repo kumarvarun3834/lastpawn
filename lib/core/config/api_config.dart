@@ -1,36 +1,16 @@
-import 'package:flutter/foundation.dart';
-
 /// Centralized Backend API and WebSocket Event Configuration.
 class ApiConfig {
-  /// Local Python Flask Backend URL for Android Emulator
-  static const String androidLocalUrl = 'http://10.0.2.2:7860';
-
-  /// Local Python Flask Backend URL for Web & Desktop
-  static const String webLocalUrl = 'http://localhost:7860';
-
-  /// Remote Hosted Backend URL
+  /// Remote Hosted Backend URL (Hugging Face Space)
   static const String remoteBackendUrl = 'https://tempo127-lastpawn.hf.space';
 
-  /// Toggle to switch between Remote Hugging Face Space & Local Backend
-  static const bool useRemoteBackend = false;
-
-  /// Active Base URL
-  static String get baseUrl {
-    if (useRemoteBackend) {
-      return remoteBackendUrl;
-    }
-    if (kIsWeb) {
-      return webLocalUrl;
-    }
-    return androidLocalUrl;
-  }
+  /// Active Base URL - Always uses Remote Hugging Face Space Server
+  static String get baseUrl => remoteBackendUrl;
 
   /// Active HTTP base endpoint
   static String get httpBaseUrl => baseUrl;
 
   /// Active WebSocket base endpoint for Socket.IO
-  static String get wsBaseUrl =>
-      baseUrl.replaceAll('https://', 'wss://').replaceAll('http://', 'ws://');
+  static String get wsBaseUrl => 'wss://tempo127-lastpawn.hf.space';
 
   /// REST API Endpoint Paths
   static const String botMoveEndpoint = '/api/v1/bot/move';
