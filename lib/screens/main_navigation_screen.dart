@@ -38,7 +38,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
-    if (!FirebaseHelper().isAnonymous) {
+    if (!FirebaseHelper().isAnonymous &&
+        !FirebaseHelper().requiresEmailVerification) {
       PresenceHeartbeatService().start();
     }
     _friendReqSub = PvPSocketService().onFriendRequestReceived.listen((data) {

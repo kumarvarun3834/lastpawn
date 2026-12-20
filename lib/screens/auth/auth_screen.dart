@@ -4,6 +4,7 @@ import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../main_navigation_screen.dart';
+import 'email_verification_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -13,53 +14,94 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   bool _isSignUp = false;
   bool _isLoading = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _nameController = TextEditingController();
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _nameController.dispose();
     super.dispose();
   }
 
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+    );
+  }
+
   Future<void> _submitForm() async {
+    if (_isLoading) return;
+
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
     final name = _nameController.text.trim();
 
     if (email.isEmpty || password.isEmpty || (_isSignUp && name.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in all required fields.')),
-      );
+      _showError('Please fill in all required fields.');
       return;
+    }
+
+    if (!_emailRegex.hasMatch(email)) {
+      _showError('Please enter a valid email address.');
+      return;
+    }
+
+    if (_isSignUp) {
+      if (password.length < 6) {
+        _showError('Password must be at least 6 characters long.');
+        return;
+      }
+      if (password != confirmPassword) {
+        _showError('Passwords do not match.');
+        return;
+      }
     }
 
     setState(() => _isLoading = true);
 
-    String? error;
+    final EmailAuthResult result;
     if (_isSignUp) {
-      error = await FirebaseHelper().signUpWithEmail(email, password, name);
+      result = await FirebaseHelper().signUpWithEmail(email, password, name);
     } else {
-      error = await FirebaseHelper().signInWithEmail(email, password);
+      result = await FirebaseHelper().signInWithEmail(email, password);
     }
 
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (error == null) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: Colors.redAccent),
-      );
+    switch (result.status) {
+      case EmailAuthStatus.success:
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
+          (route) => false,
+        );
+        break;
+      case EmailAuthStatus.emailVerificationRequired:
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (context) => EmailVerificationScreen(
+              emailSentOnEntry: result.emailSent,
+              initialError: result.message,
+            ),
+          ),
+        );
+        break;
+      case EmailAuthStatus.error:
+        _showError(result.message ?? 'Authentication failed.');
+        break;
     }
   }
 
@@ -71,13 +113,12 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => _isLoading = false);
 
     if (error == null) {
-      Navigator.of(context).pushReplacement(
+      Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
+        (route) => false,
       );
     } else if (error != 'Google sign in cancelled') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: Colors.redAccent),
-      );
+      _showError(error);
     }
   }
 
@@ -87,8 +128,9 @@ class _AuthScreenState extends State<AuthScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
+      (route) => false,
     );
   }
 
@@ -216,6 +258,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: _nameController,
+                      textInputAction: TextInputAction.next,
                       style: const TextStyle(color: AppColors.ivory),
                       decoration: InputDecoration(
                         hintText: 'e.g. GrandmasterJohn',
@@ -242,6 +285,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   TextField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
                     style: const TextStyle(color: AppColors.ivory),
                     decoration: InputDecoration(
                       hintText: 'player@example.com',
@@ -266,7 +311,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _passwordController,
-                    obscureText: true,
+                    obscureText: _obscurePassword,
+                    textInputAction: _isSignUp
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    onSubmitted: _isSignUp ? null : (_) => _submitForm(),
                     style: const TextStyle(color: AppColors.ivory),
                     decoration: InputDecoration(
                       hintText: '••••••••',
@@ -277,11 +326,72 @@ class _AuthScreenState extends State<AuthScreen> {
                         Icons.lock_outline,
                         color: AppColors.gold,
                       ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          color: AppColors.ivoryMuted,
+                        ),
+                        onPressed: () {
+                          setState(() => _obscurePassword = !_obscurePassword);
+                        },
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                   ),
+                  if (_isSignUp) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Confirm Password',
+                      style: TextStyle(color: AppColors.ivory, fontSize: 12),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _confirmPasswordController,
+                      obscureText: _obscureConfirmPassword,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submitForm(),
+                      style: const TextStyle(color: AppColors.ivory),
+                      decoration: InputDecoration(
+                        hintText: '••••••••',
+                        hintStyle: const TextStyle(color: AppColors.ivoryMuted),
+                        filled: true,
+                        fillColor: AppColors.surfaceCard,
+                        prefixIcon: const Icon(
+                          Icons.lock_outline,
+                          color: AppColors.gold,
+                        ),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureConfirmPassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            color: AppColors.ivoryMuted,
+                          ),
+                          onPressed: () {
+                            setState(
+                              () => _obscureConfirmPassword =
+                                  !_obscureConfirmPassword,
+                            );
+                          },
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'A verification link will be sent to your email after registration.',
+                      style: TextStyle(
+                        color: AppColors.ivoryMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
                   // Submit Button

@@ -63,6 +63,41 @@ class AdminPermissions {
   };
 }
 
+enum EmailAuthStatus { success, emailVerificationRequired, error }
+
+class EmailAuthResult {
+  final EmailAuthStatus status;
+  final String? message;
+  final bool emailSent;
+
+  const EmailAuthResult._({
+    required this.status,
+    this.message,
+    this.emailSent = false,
+  });
+
+  const EmailAuthResult.success() : this._(status: EmailAuthStatus.success);
+
+  const EmailAuthResult.verificationRequired({
+    bool emailSent = false,
+    String? message,
+  }) : this._(
+         status: EmailAuthStatus.emailVerificationRequired,
+         emailSent: emailSent,
+         message: message,
+       );
+
+  const EmailAuthResult.error(String message)
+    : this._(status: EmailAuthStatus.error, message: message);
+}
+
+class EmailVerificationResult {
+  final bool isVerified;
+  final String? errorMessage;
+
+  const EmailVerificationResult({required this.isVerified, this.errorMessage});
+}
+
 /// FirebaseHelper service managing Firebase Authentication and Firestore CRUD operations
 /// with strict 2-document isolation:
 /// 1. `users/{uid}` -> User-Managed Profile (Editable by User)
@@ -82,16 +117,53 @@ class FirebaseHelper {
   String? get currentUserId => _auth.currentUser?.uid;
   bool get isSignedIn => _auth.currentUser != null;
   bool get isAnonymous => _auth.currentUser?.isAnonymous ?? true;
+  bool get isEmailVerified => _auth.currentUser?.emailVerified ?? false;
+  bool get requiresEmailVerification {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) return false;
+    final usesPasswordProvider = user.providerData.any(
+      (provider) => provider.providerId == 'password',
+    );
+    return usesPasswordProvider && !user.emailVerified;
+  }
+
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
   /// Maximum number of recent matches kept per user with full move details.
   /// Older matches are auto-cleaned by the backend (summary kept in `matches/{id}`).
   static const int maxRecentMatches = 10;
 
-  /// Returns a fresh Firebase ID token for signed-in non-anonymous users, or null.
+  String _friendlyAuthError(FirebaseAuthException e, String fallback) {
+    switch (e.code) {
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect email or password.';
+      case 'email-already-in-use':
+        return 'An account already exists with this email. Try signing in.';
+      case 'weak-password':
+        return 'Password is too weak. Use at least 6 characters.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'Network error. Check your internet connection and try again.';
+      case 'operation-not-allowed':
+        return 'Email/password sign-in is not enabled in Firebase Console.';
+      default:
+        return e.message ?? fallback;
+    }
+  }
+
+  /// Returns a fresh Firebase ID token for signed-in, verified users, or null.
   Future<String?> getIdToken() async {
     final user = _auth.currentUser;
-    if (user == null || user.isAnonymous) return null;
+    if (user == null || user.isAnonymous || requiresEmailVerification) {
+      return null;
+    }
     try {
       return await user.getIdToken();
     } catch (e) {
@@ -100,46 +172,148 @@ class FirebaseHelper {
     }
   }
 
-  /// Sign in with Email and Password
-  Future<String?> signInWithEmail(String email, String password) async {
+  /// Sign in with Email and Password (requires verified email before entering app)
+  Future<EmailAuthResult> signInWithEmail(String email, String password) async {
     try {
       final credential = await _auth.signInWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
-      if (credential.user != null) {
-        await _initializeProfileAndStatsIfNew(credential.user!.uid);
+      final user = credential.user;
+      if (user == null) {
+        return const EmailAuthResult.error('Authentication failed.');
       }
-      return null; // Success
+      if (requiresEmailVerification) {
+        return const EmailAuthResult.verificationRequired(emailSent: false);
+      }
+      await completeVerifiedEmailSignIn();
+      return const EmailAuthResult.success();
     } on FirebaseAuthException catch (e) {
-      return e.message ?? 'Authentication failed';
+      return EmailAuthResult.error(
+        _friendlyAuthError(e, 'Authentication failed.'),
+      );
     } catch (e) {
-      return e.toString();
+      return EmailAuthResult.error(e.toString());
     }
   }
 
-  /// Sign up with Email and Password
-  Future<String?> signUpWithEmail(
+  /// Sign up with Email and Password and send verification email.
+  /// Profile/stats docs in Firestore are initialized after email verification completes.
+  Future<EmailAuthResult> signUpWithEmail(
     String email,
     String password,
     String name,
   ) async {
+    final cleanName = name.trim();
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
       final user = credential.user;
-      if (user != null) {
-        await _initializeProfileAndStatsIfNew(user.uid);
-        await updateUserProfile(uid: user.uid, name: name);
+      if (user == null) {
+        return const EmailAuthResult.error('Registration failed.');
       }
-      return null; // Success
+
+      if (cleanName.isNotEmpty) {
+        try {
+          await user.updateDisplayName(cleanName);
+        } catch (e) {
+          debugPrint('[FirebaseHelper] Update Display Name Error: $e');
+        }
+      }
+
+      final sendError = await sendEmailVerification();
+      if (sendError != null) {
+        return EmailAuthResult.verificationRequired(
+          emailSent: false,
+          message:
+              'Account created, but we could not send the verification email yet: $sendError',
+        );
+      }
+      return const EmailAuthResult.verificationRequired(emailSent: true);
     } on FirebaseAuthException catch (e) {
-      return e.message ?? 'Registration failed';
+      return EmailAuthResult.error(
+        _friendlyAuthError(e, 'Registration failed.'),
+      );
+    } catch (e) {
+      return EmailAuthResult.error(e.toString());
+    }
+  }
+
+  /// Send (or resend) the Firebase verification email to the current user.
+  Future<String?> sendEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) {
+      return 'No account is currently signed in.';
+    }
+    if (user.emailVerified) {
+      return null;
+    }
+    try {
+      await user.sendEmailVerification();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _friendlyAuthError(e, 'Could not send verification email.');
     } catch (e) {
       return e.toString();
     }
+  }
+
+  /// Reloads the current user from Firebase and checks whether email is verified.
+  /// When verified, refreshes the ID token and ensures Firestore profile/stats exist.
+  Future<EmailVerificationResult> checkEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) {
+      return const EmailVerificationResult(
+        isVerified: false,
+        errorMessage: 'No account is currently signed in.',
+      );
+    }
+    try {
+      await user.reload();
+      final refreshedUser = _auth.currentUser;
+      if (refreshedUser == null) {
+        return const EmailVerificationResult(
+          isVerified: false,
+          errorMessage: 'Session expired. Please sign in again.',
+        );
+      }
+      if (refreshedUser.emailVerified) {
+        await completeVerifiedEmailSignIn();
+        return const EmailVerificationResult(isVerified: true);
+      }
+      return const EmailVerificationResult(isVerified: false);
+    } on FirebaseAuthException catch (e) {
+      return EmailVerificationResult(
+        isVerified: false,
+        errorMessage: _friendlyAuthError(
+          e,
+          'Could not check verification status.',
+        ),
+      );
+    } catch (e) {
+      return EmailVerificationResult(
+        isVerified: false,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  /// Force-refreshes the ID token (so `email_verified` claim updates immediately)
+  /// and initializes Firestore profile & stats if the user is new.
+  Future<void> completeVerifiedEmailSignIn() async {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous || requiresEmailVerification) return;
+    try {
+      await user.getIdToken(true);
+    } catch (e) {
+      debugPrint('[FirebaseHelper] Refresh ID Token Error: $e');
+    }
+    await _initializeProfileAndStatsIfNew(
+      user.uid,
+      displayName: user.displayName,
+    );
   }
 
   /// Sign out current user
@@ -241,7 +415,10 @@ class FirebaseHelper {
   }
 
   /// Initialize user profile in `users/{uid}` and isolated stats in `stats/{uid}` if new
-  Future<void> _initializeProfileAndStatsIfNew(String uid) async {
+  Future<void> _initializeProfileAndStatsIfNew(
+    String uid, {
+    String? displayName,
+  }) async {
     final userDocRef = _firestore.collection('users').doc(uid);
     final statsDocRef = _firestore.collection('stats').doc(uid);
 
@@ -253,18 +430,22 @@ class FirebaseHelper {
       final immutableUsername = authEmail.isNotEmpty
           ? authEmail
           : 'player_$shortUid'.toLowerCase();
+      final trimmedName = displayName?.trim() ?? '';
+      final resolvedName = trimmedName.isNotEmpty
+          ? trimmedName
+          : AppDefaults.playerName;
 
       // 1. User-Managed Profile Document (`users/{uid}`)
       // `username` is locked to the account email and cannot be changed by the user.
       final userData = {
         'uid': uid,
-        'name': AppDefaults.playerName,
+        'name': resolvedName,
         'username': immutableUsername,
-        'nameLower': AppDefaults.playerName.toLowerCase(),
+        'nameLower': resolvedName.toLowerCase(),
         'usernameLower': immutableUsername,
         'shortId': _computeShortId(uid),
         'searchPrefixes': _buildSearchPrefixes(
-          name: AppDefaults.playerName,
+          name: resolvedName,
           username: immutableUsername,
           uid: uid,
         ),
