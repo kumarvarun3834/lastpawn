@@ -42,6 +42,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int _viewingMoveIndex = -1; // -1 means live current turn
   bool _hideGameOverOverlay = false;
   bool _isBotCalculating = false;
+  bool _activeMatchRecorded = false;
 
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
@@ -87,7 +88,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _previewBoard.loadFen(updatedFen);
         }
       });
+
+      final status = _previewBoard.getGameStatus();
+      if (status == GameStatus.checkmate ||
+          result['isCheckmate'] == true ||
+          status == GameStatus.stalemate ||
+          result['isDraw'] == true) {
+        _recordActiveBotMatch(status, apiResult: result);
+      }
     }
+  }
+
+  Future<void> _recordActiveBotMatch(
+    GameStatus status, {
+    Map<String, dynamic>? apiResult,
+  }) async {
+    if (_activeMatchRecorded) return;
+    final navProvider = NavigationStateProvider();
+    if (!navProvider.isMatchRunning ||
+        navProvider.activeMatchMode != GameModeType.bot) {
+      return;
+    }
+    _activeMatchRecorded = true;
+
+    final firebase = FirebaseHelper();
+    final idToken = await firebase.getIdToken();
+    if (idToken == null) return;
+
+    final isCheckmate =
+        status == GameStatus.checkmate || apiResult?['isCheckmate'] == true;
+    final winner = isCheckmate
+        ? (_previewBoard.currentTurn == PieceColor.white ? 'black' : 'white')
+        : 'draw';
+    final reason = isCheckmate ? 'checkmate' : 'draw';
+    final botId = navProvider.activeMatchBotId;
+    final botProfile = BotRosterScreen.findBotById(botId);
+    final opponentName =
+        (botProfile?['name'] as String?) ??
+        (botId != null ? '${botId.toUpperCase()} Bot' : 'Bot');
+    final opponentElo = (botProfile?['elo'] as int?) ?? 1200;
+
+    final pgnBuffer = StringBuffer();
+    final moves = <Map<String, dynamic>>[];
+    for (int i = 0; i < _previewBoard.moveHistory.length; i++) {
+      final mv = _previewBoard.moveHistory[i];
+      if (i % 2 == 0) {
+        if (pgnBuffer.isNotEmpty) pgnBuffer.write(' ');
+        pgnBuffer.write('${(i ~/ 2) + 1}. ${mv.san}');
+      } else {
+        pgnBuffer.write(' ${mv.san}');
+      }
+      moves.add({'san': mv.san, 'uci': mv.toUci()});
+    }
+
+    final playerColor = navProvider.activeMatchPlayerColor == PieceColor.black
+        ? 'black'
+        : 'white';
+    final timeSeconds = navProvider.activeMatchTimeSeconds;
+    final tc = timeSeconds > 0 ? '${timeSeconds ~/ 60}+0 Bot' : 'Untimed Bot';
+    final playerName =
+        firebase.currentUser?.displayName?.trim().isNotEmpty == true
+        ? firebase.currentUser!.displayName!.trim()
+        : (firebase.currentUser?.email?.split('@').first ?? 'Player');
+
+    await _apiService.recordMatch(
+      idToken: idToken,
+      playerColor: playerColor,
+      winner: winner,
+      reason: reason,
+      timeControl: tc,
+      finalFen: _previewBoard.toFen(),
+      pgn: pgnBuffer.toString(),
+      moves: moves,
+      playerName: playerName,
+      opponentName: opponentName,
+      opponentElo: opponentElo,
+    );
   }
 
   void _resetPreviewBoard() {
@@ -97,6 +173,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _legalMoves = [];
       _viewingMoveIndex = -1;
       _hideGameOverOverlay = false;
+      _activeMatchRecorded = false;
     });
   }
 
@@ -128,7 +205,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final navProvider = NavigationStateProvider();
         if (navProvider.isMatchRunning &&
             navProvider.activeMatchMode == GameModeType.bot) {
-          _triggerActiveBotMove();
+          final status = _previewBoard.getGameStatus();
+          if (status == GameStatus.checkmate ||
+              status == GameStatus.stalemate) {
+            _recordActiveBotMatch(status);
+          } else {
+            _triggerActiveBotMove();
+          }
         }
         return;
       }

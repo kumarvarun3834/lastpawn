@@ -82,6 +82,23 @@ class FirebaseHelper {
   String? get currentUserId => _auth.currentUser?.uid;
   bool get isSignedIn => _auth.currentUser != null;
   bool get isAnonymous => _auth.currentUser?.isAnonymous ?? true;
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  /// Maximum number of recent matches kept per user with full move details.
+  /// Older matches are auto-cleaned by the backend (summary kept in `matches/{id}`).
+  static const int maxRecentMatches = 10;
+
+  /// Returns a fresh Firebase ID token for signed-in non-anonymous users, or null.
+  Future<String?> getIdToken() async {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) return null;
+    try {
+      return await user.getIdToken();
+    } catch (e) {
+      debugPrint('[FirebaseHelper] Get ID Token Error: $e');
+      return null;
+    }
+  }
 
   /// Sign in with Email and Password
   Future<String?> signInWithEmail(String email, String password) async {
@@ -508,15 +525,67 @@ class FirebaseHelper {
     }
   }
 
-  /// Stream user's match reference pointers and resolve summaries
-  Stream<QuerySnapshot<Map<String, dynamic>>> streamUserMatchRefs(String uid) {
+  /// Stream user's most recent match reference pointers (capped at [limit], default 10)
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamUserMatchRefs(
+    String uid, {
+    int limit = maxRecentMatches,
+  }) {
     return _firestore
         .collection('users')
         .doc(uid)
         .collection('matches')
         .orderBy('timestamp', descending: true)
-        .limit(20)
+        .limit(limit)
         .snapshots();
+  }
+
+  /// Fetch a single match summary document from `matches/{matchId}`
+  Future<Map<String, dynamic>?> fetchMatchSummary(String matchId) async {
+    try {
+      final doc = await _firestore.collection('matches').doc(matchId).get();
+      if (!doc.exists) return null;
+      final data = doc.data();
+      if (data == null) return null;
+      return {'matchId': doc.id, ...data};
+    } catch (e) {
+      debugPrint('[FirebaseHelper] Fetch Match Summary Error ($matchId): $e');
+      return null;
+    }
+  }
+
+  /// Resolve a list of `users/{uid}/matches/{matchId}` reference snapshots into
+  /// ordered `matches/{matchId}` summary maps (capped at [limit]).
+  Future<List<Map<String, dynamic>>> fetchMatchSummariesFromRefs(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> refs, {
+    int limit = maxRecentMatches,
+  }) async {
+    final capped = refs.take(limit).toList();
+    if (capped.isEmpty) return const [];
+
+    final futures = capped.map((refDoc) async {
+      final refData = refDoc.data();
+      final matchId = (refData['matchId'] as String?) ?? refDoc.id;
+      final rawRef = refData['matchRef'];
+      try {
+        final DocumentSnapshot<Map<String, dynamic>> snap;
+        if (rawRef is DocumentReference<Map<String, dynamic>>) {
+          snap = await rawRef.get();
+        } else {
+          snap = await _firestore.collection('matches').doc(matchId).get();
+        }
+        if (!snap.exists || snap.data() == null) return null;
+        final data = Map<String, dynamic>.from(snap.data()!);
+        data.putIfAbsent('matchId', () => snap.id);
+        data['timestamp'] ??= refData['timestamp'];
+        return data;
+      } catch (e) {
+        debugPrint('[FirebaseHelper] Resolve Match Ref Error ($matchId): $e');
+        return null;
+      }
+    });
+
+    final results = await Future.wait(futures);
+    return results.whereType<Map<String, dynamic>>().toList();
   }
 
   /// Stream global top leaderboard by ordering `stats` collection by `elo`

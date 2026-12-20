@@ -8,9 +8,11 @@ import '../../core/engine/models/chess_move.dart';
 import '../../core/engine/models/game_status.dart';
 import '../../core/engine/models/piece.dart';
 import '../../core/services/chess_api_service.dart';
+import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/game_view_template_widget.dart';
 import '../pvp/local/widgets/pawn_promotion_dialog.dart';
+import 'bot_roster_screen.dart';
 
 class BotScreen extends StatefulWidget {
   final int initialTimeSeconds;
@@ -49,6 +51,7 @@ class _BotScreenState extends State<BotScreen> {
   Timer? gameTimer;
   int _viewingMoveIndex = -1;
   bool _hideGameOverOverlay = false;
+  bool _matchRecorded = false;
 
   @override
   void initState() {
@@ -103,6 +106,7 @@ class _BotScreenState extends State<BotScreen> {
       _isEngineInitializing = playerColor == PieceColor.black;
       _viewingMoveIndex = -1;
       _hideGameOverOverlay = false;
+      _matchRecorded = false;
     });
     _startTimer();
     if (playerColor == PieceColor.black) {
@@ -196,6 +200,7 @@ class _BotScreenState extends State<BotScreen> {
             isGameActive = false;
             _hideGameOverOverlay = false;
           });
+          _recordCompletedMatch(status);
           return;
         }
 
@@ -268,6 +273,7 @@ class _BotScreenState extends State<BotScreen> {
           isGameActive = false;
           _hideGameOverOverlay = false;
         });
+        _recordCompletedMatch(status, apiResult: result);
         return;
       }
     } else {
@@ -278,6 +284,73 @@ class _BotScreenState extends State<BotScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _recordCompletedMatch(
+    GameStatus status, {
+    Map<String, dynamic>? apiResult,
+  }) async {
+    if (_matchRecorded) return;
+    _matchRecorded = true;
+
+    final firebase = FirebaseHelper();
+    final idToken = await firebase.getIdToken();
+    if (idToken == null) return;
+
+    final botColor = playerColor == PieceColor.white
+        ? PieceColor.black
+        : PieceColor.white;
+    final bool isCheckmate =
+        status == GameStatus.checkmate || apiResult?['isCheckmate'] == true;
+    final String winner;
+    if (isCheckmate) {
+      winner = board.currentTurn == PieceColor.white ? 'black' : 'white';
+    } else {
+      winner = 'draw';
+    }
+    final String reason = isCheckmate ? 'checkmate' : 'draw';
+    final botProfile = BotRosterScreen.findBotById(widget.botId);
+    final String opponentName =
+        (botProfile?['name'] as String?) ??
+        (widget.botId != null ? '${widget.botId!.toUpperCase()} Bot' : 'Bot');
+    final int opponentElo =
+        (botProfile?['elo'] as int?) ??
+        (difficulty == 'hard' ? 1800 : (difficulty == 'easy' ? 800 : 1200));
+
+    final pgnBuffer = StringBuffer();
+    final moves = <Map<String, dynamic>>[];
+    for (int i = 0; i < board.moveHistory.length; i++) {
+      final mv = board.moveHistory[i];
+      if (i % 2 == 0) {
+        if (pgnBuffer.isNotEmpty) pgnBuffer.write(' ');
+        pgnBuffer.write('${(i ~/ 2) + 1}. ${mv.san}');
+      } else {
+        pgnBuffer.write(' ${mv.san}');
+      }
+      moves.add({'san': mv.san, 'uci': mv.toUci()});
+    }
+
+    final tc = widget.initialTimeSeconds > 0
+        ? '${widget.initialTimeSeconds ~/ 60}+0 Bot'
+        : 'Untimed Bot';
+    final playerName =
+        firebase.currentUser?.displayName?.trim().isNotEmpty == true
+        ? firebase.currentUser!.displayName!.trim()
+        : (firebase.currentUser?.email?.split('@').first ?? 'Player');
+
+    await _apiService.recordMatch(
+      idToken: idToken,
+      playerColor: botColor == PieceColor.black ? 'white' : 'black',
+      winner: winner,
+      reason: reason,
+      timeControl: tc,
+      finalFen: board.toFen(),
+      pgn: pgnBuffer.toString(),
+      moves: moves,
+      playerName: playerName,
+      opponentName: opponentName,
+      opponentElo: opponentElo,
+    );
   }
 
   @override

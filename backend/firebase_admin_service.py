@@ -42,6 +42,7 @@ _db_client = None
 
 DEFAULT_ELO_MIN = 0
 DEFAULT_ELO_MAX = 3500
+MAX_RECENT_MATCHES = 10
 
 
 def _normalize_cert_dict(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -400,6 +401,83 @@ def compute_elo_delta(player_elo: int, opponent_elo: int, score: float, k_factor
     return round(k_factor * (score - expected))
 
 
+def _delete_subcollection_docs(db, col_ref, batch_size: int = 400) -> int:
+    """Deletes documents in a subcollection in batches and returns count deleted."""
+    deleted = 0
+    while True:
+        docs = list(col_ref.limit(batch_size).stream())
+        if not docs:
+            break
+        batch = db.batch()
+        for doc in docs:
+            batch.delete(doc.reference)
+        batch.commit()
+        deleted += len(docs)
+        if len(docs) < batch_size:
+            break
+    return deleted
+
+
+def prune_old_user_matches(db, uid: str, keep: int = MAX_RECENT_MATCHES) -> int:
+    """Keeps only the newest `keep` match pointers for `uid` and auto-cleans older moves.
+
+    The match summary document under `matches/{matchId}` is always preserved; only
+    the user's pointer document under `users/{uid}/matches/{matchId}` and (when no
+    other participant still keeps the match in their top `keep`) the heavy
+    `matches/{matchId}/moves/*` subcollection documents are removed.
+    """
+    if not uid:
+        return 0
+
+    user_matches_ref = db.collection("users").document(uid).collection("matches")
+    query = user_matches_ref.order_by(
+        "timestamp", direction=fb_firestore.Query.DESCENDING
+    ).offset(max(0, keep))
+    older_docs = list(query.stream())
+
+    pruned = 0
+    for old_doc in older_docs:
+        old_data = old_doc.to_dict() or {}
+        old_match_id = str(old_data.get("matchId") or old_doc.id)
+
+        old_doc.reference.delete()
+        pruned += 1
+
+        if not old_match_id:
+            continue
+
+        match_ref = db.collection("matches").document(old_match_id)
+        match_snap = match_ref.get()
+        if not match_snap.exists:
+            continue
+
+        match_data = match_snap.to_dict() or {}
+        other_uids = {
+            str(u)
+            for u in (match_data.get("whiteUid"), match_data.get("blackUid"))
+            if u and str(u) != uid
+        }
+        still_referenced = any(
+            db.collection("users")
+            .document(other_uid)
+            .collection("matches")
+            .document(old_match_id)
+            .get()
+            .exists
+            for other_uid in other_uids
+        )
+        if not still_referenced:
+            _delete_subcollection_docs(db, match_ref.collection("moves"))
+            match_ref.update(
+                {
+                    "movesCleaned": True,
+                    "movesCleanedAt": fb_firestore.SERVER_TIMESTAMP,
+                }
+            )
+
+    return pruned
+
+
 def record_match_and_update_stats(
     *,
     white_uid: str,
@@ -441,6 +519,7 @@ def record_match_and_update_stats(
         "finalFen": final_fen,
         "pgn": pgn,
         "totalMoves": len(moves),
+        "movesCleaned": False,
         "timestamp": fb_firestore.SERVER_TIMESTAMP,
     }
     match_ref.set(summary)
@@ -460,10 +539,18 @@ def record_match_and_update_stats(
         "matchRef": match_ref,
         "timestamp": fb_firestore.SERVER_TIMESTAMP,
     }
-    for uid in {u for u in (white_uid, black_uid) if u}:
+    saved_uids = {u for u in (white_uid, black_uid) if u}
+    for uid in saved_uids:
         db.collection("users").document(uid).collection("matches").document(
             resolved_match_id
         ).set(ref_data)
+
+    pruned_matches = 0
+    for uid in saved_uids:
+        try:
+            pruned_matches += prune_old_user_matches(db, uid, keep=MAX_RECENT_MATCHES)
+        except Exception as exc:
+            print(f"[FirebaseAdmin] prune_old_user_matches failed ({type(exc).__name__}).")
 
     stats_updates: Dict[str, Any] = {}
     if update_stats:
@@ -512,4 +599,8 @@ def record_match_and_update_stats(
                 compute_elo_delta(black_elo, white_elo, b_score),
             )
 
-    return {"matchId": resolved_match_id, "statsUpdates": stats_updates}
+    return {
+        "matchId": resolved_match_id,
+        "statsUpdates": stats_updates,
+        "prunedMatches": pruned_matches,
+    }

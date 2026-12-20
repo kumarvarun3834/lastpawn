@@ -146,6 +146,88 @@ class TestFirebaseAdminService(unittest.TestCase):
             self.assertEqual(r.get_json()["matchId"], "m1")
             mock_save.assert_called_once()
 
+    def test_prune_old_user_matches_cleans_moves_only_when_unreferenced(self):
+        self.assertEqual(fb_service.MAX_RECENT_MATCHES, 10)
+
+        old_solo_ref = MagicMock()
+        old_solo_doc = MagicMock()
+        old_solo_doc.id = "m_old_solo"
+        old_solo_doc.to_dict.return_value = {"matchId": "m_old_solo"}
+        old_solo_doc.reference = old_solo_ref
+
+        old_shared_ref = MagicMock()
+        old_shared_doc = MagicMock()
+        old_shared_doc.id = "m_old_shared"
+        old_shared_doc.to_dict.return_value = {"matchId": "m_old_shared"}
+        old_shared_doc.reference = old_shared_ref
+
+        move_1 = MagicMock()
+        move_1.reference = MagicMock(name="move1_ref")
+        move_2 = MagicMock()
+        move_2.reference = MagicMock(name="move2_ref")
+
+        solo_match_ref = MagicMock(name="solo_match_ref")
+        solo_match_snap = MagicMock()
+        solo_match_snap.exists = True
+        solo_match_snap.to_dict.return_value = {"whiteUid": "u1", "blackUid": ""}
+        solo_match_ref.get.return_value = solo_match_snap
+        solo_match_ref.collection.return_value.limit.return_value.stream.return_value = [move_1, move_2]
+
+        shared_match_ref = MagicMock(name="shared_match_ref")
+        shared_match_snap = MagicMock()
+        shared_match_snap.exists = True
+        shared_match_snap.to_dict.return_value = {"whiteUid": "u1", "blackUid": "u2"}
+        shared_match_ref.get.return_value = shared_match_snap
+
+        u1_matches_col = MagicMock()
+        query_mock = u1_matches_col.order_by.return_value.offset.return_value
+        query_mock.stream.return_value = [old_solo_doc, old_shared_doc]
+
+        u2_shared_doc_snap = MagicMock()
+        u2_shared_doc_snap.exists = True
+        u2_matches_col = MagicMock()
+        u2_matches_col.document.return_value.get.return_value = u2_shared_doc_snap
+
+        users_col = MagicMock()
+        def _user_doc(uid):
+            d = MagicMock()
+            d.collection.return_value = u1_matches_col if uid == "u1" else u2_matches_col
+            return d
+        users_col.document.side_effect = _user_doc
+
+        matches_col = MagicMock()
+        matches_col.document.side_effect = lambda mid: solo_match_ref if mid == "m_old_solo" else shared_match_ref
+
+        batch = MagicMock()
+        fake_db = MagicMock()
+        fake_db.batch.return_value = batch
+        fake_db.collection.side_effect = lambda name: users_col if name == "users" else matches_col
+
+        fake_firestore = MagicMock()
+        fake_firestore.Query.DESCENDING = "DESCENDING"
+        fake_firestore.SERVER_TIMESTAMP = "TS"
+
+        with patch.object(fb_service, "fb_firestore", fake_firestore):
+            pruned = fb_service.prune_old_user_matches(fake_db, "u1", keep=10)
+
+        self.assertEqual(pruned, 2)
+        u1_matches_col.order_by.return_value.offset.assert_called_once_with(10)
+        old_solo_ref.delete.assert_called_once()
+        old_shared_ref.delete.assert_called_once()
+
+        # Solo match moves deleted & summary marked cleaned (never deleted)
+        batch.delete.assert_any_call(move_1.reference)
+        batch.delete.assert_any_call(move_2.reference)
+        batch.commit.assert_called_once()
+        solo_match_ref.delete.assert_not_called()
+        solo_match_ref.update.assert_called_once_with(
+            {"movesCleaned": True, "movesCleanedAt": "TS"}
+        )
+
+        # Shared match still referenced by u2: moves kept intact
+        shared_match_ref.delete.assert_not_called()
+        shared_match_ref.update.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

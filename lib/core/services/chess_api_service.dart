@@ -202,4 +202,85 @@ class ChessApiService {
       'message': (lastError ?? 'All backend hosts unreachable').toString(),
     };
   }
+
+  /// Records a completed match and updates isolated `stats/{uid}` via backend Admin SDK.
+  /// Backend keeps full move details for the newest 10 matches and auto-cleans older moves.
+  Future<Map<String, dynamic>> recordMatch({
+    required String idToken,
+    required String playerColor, // 'white' or 'black'
+    required String winner, // 'white', 'black', or 'draw'
+    required String reason,
+    required String timeControl,
+    required String finalFen,
+    required String pgn,
+    required List<Map<String, dynamic>> moves,
+    required String playerName,
+    required String opponentName,
+    int? opponentElo,
+    bool updateStats = true,
+  }) async {
+    final payload = <String, dynamic>{
+      'playerColor': playerColor,
+      'winner': winner,
+      'reason': reason,
+      'timeControl': timeControl,
+      'finalFen': finalFen,
+      'pgn': pgn,
+      'moves': moves,
+      'playerName': playerName,
+      'opponentName': opponentName,
+      'updateStats': updateStats,
+    };
+    if (opponentElo != null) {
+      payload['opponentElo'] = opponentElo;
+    }
+
+    Object? lastError;
+
+    for (final baseUrl in _candidateBaseUrls()) {
+      final url = '$baseUrl${ApiConfig.recordMatchEndpoint}';
+      debugPrint('[API REQUEST] POST $url (match record)');
+
+      try {
+        final response = await _client
+            .post(
+              Uri.parse(url),
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $idToken',
+              },
+              body: jsonEncode(payload),
+            )
+            .timeout(const Duration(seconds: 15));
+
+        debugPrint(
+          '[API RESPONSE] POST $url -> HTTP ${response.statusCode}: ${response.body}',
+        );
+
+        if (response.statusCode == 200 || response.statusCode == 201) {
+          ApiConfig.setActiveBackend(baseUrl);
+          return jsonDecode(response.body) as Map<String, dynamic>;
+        } else if (!_shouldFailoverStatus(response.statusCode)) {
+          return {
+            'error': 'SERVER_ERROR',
+            'statusCode': response.statusCode,
+            'message': response.body,
+          };
+        } else {
+          lastError = 'HTTP ${response.statusCode}: ${response.body}';
+          debugPrint(
+            '[API FAILOVER] $baseUrl returned HTTP ${response.statusCode}. Trying next host.',
+          );
+        }
+      } catch (e) {
+        lastError = e;
+        debugPrint('[API FAILOVER] POST $url -> $e. Trying next host.');
+      }
+    }
+
+    return {
+      'error': 'NETWORK_ERROR',
+      'message': (lastError ?? 'All backend hosts unreachable').toString(),
+    };
+  }
 }
