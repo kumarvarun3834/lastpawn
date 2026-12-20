@@ -12,6 +12,7 @@ class PlayerHeaderWidget extends StatelessWidget {
   final bool isWinner;
   final bool isLoser;
   final bool compact;
+  final bool? isUntimed;
 
   const PlayerHeaderWidget({
     super.key,
@@ -23,10 +24,13 @@ class PlayerHeaderWidget extends StatelessWidget {
     this.isWinner = false,
     this.isLoser = false,
     this.compact = false,
+    this.isUntimed,
   });
 
   String _formatTime(int totalSeconds) {
-    if (totalSeconds <= 0) return '∞';
+    final bool untimed = isUntimed ?? (totalSeconds <= 0);
+    if (untimed || totalSeconds < 0) return '∞';
+    if (totalSeconds == 0) return '00:00';
     final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
     final secs = (totalSeconds % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
@@ -169,14 +173,25 @@ class PlayerHeaderWidget extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.backgroundDark,
+              color: (isUntimed == false && timeSeconds <= 0)
+                  ? AppColors.error.withAlpha(45)
+                  : AppColors.backgroundDark,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.gold, width: 1),
+              border: Border.all(
+                color: (isUntimed == false && timeSeconds <= 10)
+                    ? AppColors.error
+                    : (isActive
+                          ? AppColors.gold
+                          : AppColors.gold.withAlpha(110)),
+                width: (isUntimed == false && timeSeconds <= 10) ? 1.5 : 1,
+              ),
             ),
             child: Text(
               _formatTime(timeSeconds),
-              style: const TextStyle(
-                color: AppColors.gold,
+              style: TextStyle(
+                color: (isUntimed == false && timeSeconds <= 10)
+                    ? AppColors.error
+                    : AppColors.gold,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
                 fontFamily: 'monospace',

@@ -34,6 +34,7 @@ class GameViewTemplateWidget extends StatelessWidget {
   final bool hideGameOverOverlay;
   final bool showSideMoveLogWhenWide;
   final bool showBottomMoveTicker;
+  final bool? isUntimed;
 
   final Function(BoardSquare) onSquareTapped;
   final Function(int) onSelectMove;
@@ -68,6 +69,7 @@ class GameViewTemplateWidget extends StatelessWidget {
     this.hideGameOverOverlay = false,
     this.showSideMoveLogWhenWide = true,
     this.showBottomMoveTicker = true,
+    this.isUntimed,
     required this.onSquareTapped,
     required this.onSelectMove,
     required this.onStepBack,
@@ -123,6 +125,7 @@ class GameViewTemplateWidget extends StatelessWidget {
                         isWinner: topIsWinner,
                         isLoser: topIsLoser,
                         compact: true,
+                        isUntimed: isUntimed,
                       ),
                       Expanded(
                         child: Padding(
@@ -142,6 +145,7 @@ class GameViewTemplateWidget extends StatelessWidget {
                         isWinner: bottomIsWinner,
                         isLoser: bottomIsLoser,
                         compact: true,
+                        isUntimed: isUntimed,
                       ),
                     ],
                   ),
@@ -182,6 +186,7 @@ class GameViewTemplateWidget extends StatelessWidget {
                 isWinner: topIsWinner,
                 isLoser: topIsLoser,
                 compact: !showBottomMoveTicker,
+                isUntimed: isUntimed,
               ),
 
               // Middle 1:1 Chessboard with Game Over Overlay
@@ -214,6 +219,7 @@ class GameViewTemplateWidget extends StatelessWidget {
                 isWinner: bottomIsWinner,
                 isLoser: bottomIsLoser,
                 compact: !showBottomMoveTicker,
+                isUntimed: isUntimed,
               ),
             ],
           );

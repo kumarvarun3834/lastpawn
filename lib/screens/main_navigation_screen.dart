@@ -11,6 +11,7 @@ import 'bot/bot_roster_screen.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'learn/learn_tab_screen.dart';
 import 'profile/profile_tab_screen.dart';
+import 'puzzles/puzzles_map_screen.dart';
 import 'settings/settings_screen.dart';
 import 'stats/stats_tab_screen.dart';
 
@@ -51,18 +52,25 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     required bool isDrawer,
     required bool isSplitScreen,
   }) {
-    setState(() => _currentIndex = (!isSplitScreen && index == 5) ? 2 : index);
     if (isDrawer) Navigator.pop(context);
 
     if (isSplitScreen) {
       // On split/wide screens the left chessboard stays constant and the
       // selected page always opens on the right panel.
+      setState(() => _currentIndex = index);
       NavigationStateProvider().selectNavTab(index);
     } else if (index == 4) {
       Navigator.push(
         context,
         MaterialPageRoute(builder: (context) => const SettingsScreen()),
       );
+    } else if (index == 6) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const PuzzlesMapScreen()),
+      );
+    } else {
+      setState(() => _currentIndex = index == 5 ? 2 : index);
     }
   }
 
@@ -119,7 +127,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
           body: isSplitScreen
               ? DashboardScreen(onOpenDrawer: _openDrawer)
-              : IndexedStack(index: _currentIndex, children: pages),
+              : IndexedStack(
+                  index: _currentIndex < pages.length ? _currentIndex : 0,
+                  children: pages,
+                ),
         );
       },
     );
@@ -188,6 +199,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         isSelected: activeIndex == 1,
                         onTap: () => _selectTab(
                           1,
+                          isDrawer: isDrawer,
+                          isSplitScreen: isSplitScreen,
+                        ),
+                      ),
+                      _buildNavItem(
+                        icon: Icons.extension_outlined,
+                        activeIcon: Icons.extension,
+                        label: 'Puzzles',
+                        isSelected: activeIndex == 6,
+                        onTap: () => _selectTab(
+                          6,
                           isDrawer: isDrawer,
                           isSplitScreen: isSplitScreen,
                         ),

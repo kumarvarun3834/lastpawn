@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/providers/navigation_state_provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../puzzles/puzzles_map_screen.dart';
 
 class LearnTabScreen extends StatelessWidget {
   final VoidCallback? onOpenDrawer;
@@ -147,11 +149,16 @@ class LearnTabScreen extends StatelessWidget {
                                 style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                               onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Daily Puzzle loading...'),
-                                  ),
-                                );
+                                if (isEmbedded) {
+                                  NavigationStateProvider().selectNavTab(6);
+                                } else {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const PuzzlesMapScreen(),
+                                    ),
+                                  );
+                                }
                               },
                             ),
                           ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/engine/chess_board.dart';
@@ -14,8 +16,11 @@ import '../../core/widgets/game_view_template_widget.dart';
 import '../../core/widgets/match_control_panel_widget.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
 import '../bot/bot_roster_screen.dart';
+import '../bot/widgets/bot_preflight_panel.dart';
 import '../learn/learn_tab_screen.dart';
 import '../profile/profile_tab_screen.dart';
+import '../puzzles/puzzles_map_screen.dart';
+import '../pvp/local/widgets/pawn_promotion_dialog.dart';
 import '../pvp/online/online_pvp_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_tab_screen.dart';
@@ -45,6 +50,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _isBotCalculating = false;
   bool _activeMatchRecorded = false;
 
+  // Active split-screen match clock & preflight state
+  Timer? _matchTimer;
+  int _matchPlayerTimeSeconds = 0;
+  int _matchBotTimeSeconds = 0;
+  bool _isMatchActive = false;
+  bool _isEngineInitializing = false;
+  bool _showPreflightOverlay = false;
+  bool _showManualPreflightActions = false;
+  bool _isTimeout = false;
+  PieceColor? _timeoutLoserColor;
+  BotPreflightState _preflightState = const BotPreflightState();
+  int _lastHandledMatchStartCount = 0;
+  bool _wasMatchRunning = false;
+  int _matchEpoch = 0;
+
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
   String _quickPlaySide = 'random';
@@ -53,12 +73,229 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _previewBoard = ChessBoard();
+    final nav = NavigationStateProvider();
+    _wasMatchRunning = nav.isMatchRunning;
+    _lastHandledMatchStartCount = nav.matchStartCount;
+    nav.addListener(_onNavStateChanged);
+    if (nav.isMatchRunning) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _beginActiveSplitMatch();
+      });
+    }
   }
 
-  void _triggerActiveBotMove() async {
+  @override
+  void dispose() {
+    _matchEpoch++;
+    _matchTimer?.cancel();
+    NavigationStateProvider().removeListener(_onNavStateChanged);
+    super.dispose();
+  }
+
+  void _onNavStateChanged() {
+    if (!mounted) return;
+    final nav = NavigationStateProvider();
+    if (nav.isMatchRunning &&
+        nav.matchStartCount != _lastHandledMatchStartCount) {
+      _lastHandledMatchStartCount = nav.matchStartCount;
+      _wasMatchRunning = true;
+      _beginActiveSplitMatch();
+    } else if (!nav.isMatchRunning && _wasMatchRunning) {
+      _wasMatchRunning = false;
+      _matchEpoch++;
+      _matchTimer?.cancel();
+      setState(() {
+        _isMatchActive = false;
+        _isEngineInitializing = false;
+        _showPreflightOverlay = false;
+        _showManualPreflightActions = false;
+        _isBotCalculating = false;
+        _isTimeout = false;
+        _timeoutLoserColor = null;
+        _activeMatchRecorded = false;
+      });
+    }
+  }
+
+  void _beginActiveSplitMatch() {
+    final nav = NavigationStateProvider();
+    final timeSecs = nav.activeMatchTimeSeconds;
+    _matchEpoch++;
+    _matchTimer?.cancel();
+
+    setState(() {
+      _previewBoard.reset();
+      _selectedSquare = null;
+      _legalMoves = [];
+      _viewingMoveIndex = -1;
+      _hideGameOverOverlay = false;
+      _activeMatchRecorded = false;
+      _isBotCalculating = false;
+      _isTimeout = false;
+      _timeoutLoserColor = null;
+      _isMatchActive = true;
+      _matchPlayerTimeSeconds = timeSecs;
+      _matchBotTimeSeconds = timeSecs;
+      _preflightState = const BotPreflightState();
+      _showManualPreflightActions = false;
+    });
+
+    _startActiveMatchTimer();
+
+    if (nav.activeMatchMode == GameModeType.bot) {
+      _runDesktopBotPreflight();
+    } else {
+      setState(() {
+        _isEngineInitializing = false;
+        _showPreflightOverlay = false;
+      });
+    }
+  }
+
+  void _startActiveMatchTimer() {
+    _matchTimer?.cancel();
+    final nav = NavigationStateProvider();
+    if (!nav.isMatchRunning || nav.activeMatchTimeSeconds <= 0) return;
+
+    _matchTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final currentNav = NavigationStateProvider();
+      if (!currentNav.isMatchRunning ||
+          !_isMatchActive ||
+          _isEngineInitializing ||
+          _previewBoard.moveHistory.isEmpty) {
+        return;
+      }
+
+      final bool isBotMatch = currentNav.activeMatchMode == GameModeType.bot;
+      final PieceColor playerColor = currentNav.activeMatchPlayerColor;
+      final PieceColor opponentColor = playerColor == PieceColor.white
+          ? PieceColor.black
+          : PieceColor.white;
+      final bool isPlayerTurn = isBotMatch
+          ? _previewBoard.currentTurn == playerColor
+          : _previewBoard.currentTurn == PieceColor.white;
+
+      setState(() {
+        if (isPlayerTurn) {
+          if (_matchPlayerTimeSeconds > 1) {
+            _matchPlayerTimeSeconds--;
+          } else {
+            _matchPlayerTimeSeconds = 0;
+            _handleDesktopTimeout(
+              loserColor: isBotMatch ? playerColor : PieceColor.white,
+            );
+          }
+        } else {
+          if (_matchBotTimeSeconds > 1) {
+            _matchBotTimeSeconds--;
+          } else {
+            _matchBotTimeSeconds = 0;
+            _handleDesktopTimeout(
+              loserColor: isBotMatch ? opponentColor : PieceColor.black,
+            );
+          }
+        }
+      });
+    });
+  }
+
+  void _handleDesktopTimeout({required PieceColor loserColor}) {
+    if (!_isMatchActive) return;
+    _matchTimer?.cancel();
+    _isMatchActive = false;
+    _isBotCalculating = false;
+    _isTimeout = true;
+    _timeoutLoserColor = loserColor;
+    _hideGameOverOverlay = false;
+    _matchEpoch++;
+    _recordActiveBotMatch(GameStatus.timeout, loserOverride: loserColor);
+  }
+
+  Future<void> _runDesktopBotPreflight() async {
+    final nav = NavigationStateProvider();
+    final epoch = ++_matchEpoch;
+    setState(() {
+      _isEngineInitializing = true;
+      _showPreflightOverlay = true;
+      _showManualPreflightActions = false;
+      _preflightState = const BotPreflightState(
+        statusNote: 'Starting pre-game checks...',
+      );
+    });
+
+    final result = await _apiService.runBotPreflight(
+      botId: nav.activeMatchBotId,
+      onProgress: (nextState) {
+        if (!mounted || epoch != _matchEpoch) return;
+        setState(() => _preflightState = nextState);
+      },
+    );
+
+    if (!mounted || epoch != _matchEpoch || !nav.isMatchRunning) return;
+
+    if (result.hasHardFailure || result.usingLocalFallback) {
+      setState(() {
+        _preflightState = result;
+        _showManualPreflightActions = true;
+      });
+      return;
+    }
+
+    await Future.delayed(const Duration(milliseconds: 450));
+    if (!mounted || epoch != _matchEpoch || !nav.isMatchRunning) return;
+    _finishDesktopPreflight(epoch: epoch);
+  }
+
+  void _finishDesktopPreflight({int? epoch}) {
+    final activeEpoch = epoch ?? _matchEpoch;
+    final nav = NavigationStateProvider();
+    setState(() {
+      _showPreflightOverlay = false;
+      _showManualPreflightActions = false;
+      _isEngineInitializing = false;
+    });
+
+    if (nav.activeMatchMode == GameModeType.bot &&
+        nav.activeMatchPlayerColor == PieceColor.black &&
+        _previewBoard.moveHistory.isEmpty) {
+      final warmed = _preflightState.warmedOpeningMove;
+      if (warmed != null && warmed.containsKey('san')) {
+        _applyWarmedDesktopOpeningMove(warmed, activeEpoch);
+      } else {
+        _triggerActiveBotMove(isOpening: true);
+      }
+    }
+  }
+
+  Future<void> _applyWarmedDesktopOpeningMove(
+    Map<String, dynamic> result,
+    int epoch,
+  ) async {
+    setState(() => _isBotCalculating = true);
+    await Future.delayed(const Duration(milliseconds: 550));
+    if (!mounted || epoch != _matchEpoch || !_isMatchActive) return;
+    setState(() {
+      _isBotCalculating = false;
+      final uci = result['bestMove'] as String?;
+      final san = result['san'] as String?;
+      final updatedFen = result['fen'] as String?;
+      final applied =
+          uci != null && _previewBoard.makeMoveFromUci(uci, sanOverride: san);
+      if (!applied && updatedFen != null) {
+        _previewBoard.loadFen(updatedFen);
+      }
+    });
+  }
+
+  void _triggerActiveBotMove({bool isOpening = false}) async {
     final navProvider = NavigationStateProvider();
     if (!navProvider.isMatchRunning ||
-        navProvider.activeMatchMode != GameModeType.bot) {
+        navProvider.activeMatchMode != GameModeType.bot ||
+        !_isMatchActive) {
       return;
     }
 
@@ -68,6 +305,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (_previewBoard.currentTurn != botColor) return;
 
+    final epoch = _matchEpoch;
     setState(() => _isBotCalculating = true);
     final currentFen = _previewBoard.toFen();
     final result = await _apiService.getBotMove(
@@ -75,7 +313,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       botId: navProvider.activeMatchBotId,
     );
 
-    if (!mounted) return;
+    if (isOpening) {
+      await Future.delayed(const Duration(milliseconds: 450));
+    }
+
+    if (!mounted || epoch != _matchEpoch || !_isMatchActive) return;
     setState(() => _isBotCalculating = false);
 
     if (result.containsKey('san')) {
@@ -95,6 +337,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           result['isCheckmate'] == true ||
           status == GameStatus.stalemate ||
           result['isDraw'] == true) {
+        _matchTimer?.cancel();
+        setState(() {
+          _isMatchActive = false;
+          _hideGameOverOverlay = false;
+        });
         _recordActiveBotMatch(status, apiResult: result);
       }
     }
@@ -103,6 +350,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _recordActiveBotMatch(
     GameStatus status, {
     Map<String, dynamic>? apiResult,
+    PieceColor? loserOverride,
   }) async {
     if (_activeMatchRecorded) return;
     final navProvider = NavigationStateProvider();
@@ -118,10 +366,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final isCheckmate =
         status == GameStatus.checkmate || apiResult?['isCheckmate'] == true;
-    final winner = isCheckmate
-        ? (_previewBoard.currentTurn == PieceColor.white ? 'black' : 'white')
-        : 'draw';
-    final reason = isCheckmate ? 'checkmate' : 'draw';
+    final String winner;
+    final String reason;
+    if (status == GameStatus.timeout && loserOverride != null) {
+      winner = loserOverride == PieceColor.white ? 'black' : 'white';
+      reason = 'timeout';
+    } else if (isCheckmate) {
+      winner = _previewBoard.currentTurn == PieceColor.white
+          ? 'black'
+          : 'white';
+      reason = 'checkmate';
+    } else {
+      winner = 'draw';
+      reason = 'draw';
+    }
     final botId = navProvider.activeMatchBotId;
     final botProfile = BotRosterScreen.findBotById(botId);
     final opponentName =
@@ -168,6 +426,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _resetPreviewBoard() {
+    final nav = NavigationStateProvider();
+    if (nav.isMatchRunning) {
+      _beginActiveSplitMatch();
+      return;
+    }
     setState(() {
       _previewBoard.reset();
       _selectedSquare = null;
@@ -175,40 +438,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _viewingMoveIndex = -1;
       _hideGameOverOverlay = false;
       _activeMatchRecorded = false;
+      _isTimeout = false;
+      _timeoutLoserColor = null;
     });
   }
 
-  void _onPreviewSquareTapped(BoardSquare square) {
+  void _onPreviewSquareTapped(BoardSquare square) async {
+    final navProvider = NavigationStateProvider();
+    final bool isBotMatch =
+        navProvider.isMatchRunning &&
+        navProvider.activeMatchMode == GameModeType.bot;
+
+    if (navProvider.isMatchRunning) {
+      if (!_isMatchActive || _isEngineInitializing || _isBotCalculating) {
+        return;
+      }
+      if (isBotMatch &&
+          _previewBoard.currentTurn != navProvider.activeMatchPlayerColor) {
+        return;
+      }
+    }
+
     if (_viewingMoveIndex != -1) {
       setState(() => _viewingMoveIndex = -1);
     }
 
     final piece = _previewBoard.getPiece(square);
     if (_selectedSquare != null) {
-      final matchingMove = _legalMoves.firstWhere(
-        (m) => m.to == square,
-        orElse: () => ChessMove(
-          from: const BoardSquare(-1, -1),
-          to: const BoardSquare(-1, -1),
-          piece: const Piece(type: PieceType.pawn, color: PieceColor.white),
-          san: '',
-        ),
-      );
-      if (matchingMove.from.isValid) {
+      final matchingMoves = _legalMoves.where((m) => m.to == square).toList();
+      if (matchingMoves.isNotEmpty) {
+        ChessMove moveToMake = matchingMoves.first;
+        if (matchingMoves.length > 1 || moveToMake.promotion != null) {
+          final selectedType = await PawnPromotionDialog.show(
+            context,
+            _previewBoard.currentTurn,
+          );
+          if (selectedType == null) return;
+          moveToMake = matchingMoves.firstWhere(
+            (m) => m.promotion == selectedType,
+            orElse: () => matchingMoves.first,
+          );
+        }
+
         setState(() {
-          _previewBoard.makeMove(matchingMove);
+          _previewBoard.makeMove(moveToMake);
           _selectedSquare = null;
           _legalMoves = [];
           _viewingMoveIndex = -1;
           _hideGameOverOverlay = false;
         });
 
-        final navProvider = NavigationStateProvider();
-        if (navProvider.isMatchRunning &&
-            navProvider.activeMatchMode == GameModeType.bot) {
+        if (isBotMatch) {
           final status = _previewBoard.getGameStatus();
           if (status == GameStatus.checkmate ||
               status == GameStatus.stalemate) {
+            _matchTimer?.cancel();
+            setState(() => _isMatchActive = false);
             _recordActiveBotMatch(status);
           } else {
             _triggerActiveBotMove();
@@ -217,7 +502,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return;
       }
     }
-    if (piece != null && piece.color == _previewBoard.currentTurn) {
+
+    final bool canSelectColor = isBotMatch
+        ? (piece != null && piece.color == navProvider.activeMatchPlayerColor)
+        : (piece != null && piece.color == _previewBoard.currentTurn);
+
+    if (canSelectColor) {
       setState(() {
         _selectedSquare = square;
         _legalMoves = _previewBoard.getLegalMoves(square);
@@ -567,80 +857,182 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
 
             if (isWideScreen) {
-              final previewStatus = _previewBoard.getGameStatus();
+              final navProvider = NavigationStateProvider();
+              final bool isMatch = navProvider.isMatchRunning;
+              final bool isBotMatch =
+                  isMatch && navProvider.activeMatchMode == GameModeType.bot;
+              final PieceColor playerColor = isMatch
+                  ? navProvider.activeMatchPlayerColor
+                  : PieceColor.white;
+              final PieceColor opponentColor = playerColor == PieceColor.white
+                  ? PieceColor.black
+                  : PieceColor.white;
+              final bool isFlipped =
+                  isBotMatch && playerColor == PieceColor.black;
+
+              final previewStatus = _isTimeout
+                  ? GameStatus.timeout
+                  : _previewBoard.getGameStatus();
               final isCheckmate = previewStatus == GameStatus.checkmate;
               final isStalemate = previewStatus == GameStatus.stalemate;
+              final bool isGameOver = isCheckmate || isStalemate || _isTimeout;
+
               final bool blackWon =
-                  isCheckmate && _previewBoard.currentTurn == PieceColor.white;
+                  (_isTimeout && _timeoutLoserColor == PieceColor.white) ||
+                  (isCheckmate &&
+                      _previewBoard.currentTurn == PieceColor.white);
               final bool whiteWon =
-                  isCheckmate && _previewBoard.currentTurn == PieceColor.black;
+                  (_isTimeout && _timeoutLoserColor == PieceColor.black) ||
+                  (isCheckmate &&
+                      _previewBoard.currentTurn == PieceColor.black);
+
+              final bool topColorIsBlack = !isFlipped;
+              final bool topWon = topColorIsBlack ? blackWon : whiteWon;
+              final bool topLost = topColorIsBlack ? whiteWon : blackWon;
+              final bool bottomWon = topColorIsBlack ? whiteWon : blackWon;
+              final bool bottomLost = topColorIsBlack ? blackWon : whiteWon;
+
               final String winnerName = blackWon
                   ? 'BLACK'
                   : (whiteWon ? 'WHITE' : '');
+
+              final botProfile = isBotMatch
+                  ? BotRosterScreen.findBotById(navProvider.activeMatchBotId)
+                  : null;
+              final String botLabel =
+                  (botProfile?['name'] as String?)?.toUpperCase() ??
+                  (navProvider.activeMatchBotId != null
+                      ? navProvider.activeMatchBotId!.toUpperCase()
+                      : 'BOT');
+              final int botElo = (botProfile?['elo'] as int?) ?? 1200;
+
+              final String gameOverTitle;
+              if (_isTimeout) {
+                gameOverTitle = 'TIME OUT! $winnerName WINS ⏱';
+              } else if (isCheckmate) {
+                gameOverTitle = 'CHECKMATE! $winnerName WINS 🏆';
+              } else {
+                gameOverTitle = 'STALEMATE! DRAW 🤝';
+              }
 
               final activeBoard = _viewingMoveIndex == -1
                   ? _previewBoard
                   : _previewBoard.getBoardAtMoveIndex(_viewingMoveIndex);
 
-              final navProvider = NavigationStateProvider();
-              final bool isMatch = navProvider.isMatchRunning;
               final String topName = isMatch
-                  ? (navProvider.activeMatchBotId != null
-                        ? '${navProvider.activeMatchBotId!.toUpperCase()} BOT'
-                        : 'Opponent')
+                  ? (isBotMatch ? '$botLabel BOT' : 'Black Player')
                   : 'Black Player';
-              final String bottomName = isMatch ? 'Player 1' : 'White Player';
-              final int timeSecs = isMatch
-                  ? navProvider.activeMatchTimeSeconds
-                  : 0;
+              final String bottomName = isMatch
+                  ? (isBotMatch ? 'Player 1' : 'White Player')
+                  : 'White Player';
+
+              final int topTime = isMatch ? _matchBotTimeSeconds : 0;
+              final int bottomTime = isMatch ? _matchPlayerTimeSeconds : 0;
+              final bool isUntimed =
+                  !isMatch || navProvider.activeMatchTimeSeconds <= 0;
+
+              final PieceColor topPieceColor = isFlipped
+                  ? PieceColor.white
+                  : PieceColor.black;
+              final PieceColor bottomPieceColor = isFlipped
+                  ? PieceColor.black
+                  : PieceColor.white;
+
+              final String statusQuote;
+              if (_isEngineInitializing) {
+                statusQuote = _preflightState.statusNote;
+              } else if (_isTimeout) {
+                statusQuote = _timeoutLoserColor == opponentColor
+                    ? '$botLabel ran out of time!'
+                    : 'Your clock reached 00:00.';
+              } else if (_isBotCalculating) {
+                statusQuote = '$botLabel is calculating...';
+              } else if (_preflightState.usingLocalFallback && isBotMatch) {
+                statusQuote = 'Offline fallback engine active.';
+              } else {
+                statusQuote = 'Match in progress. Stay focused!';
+              }
 
               return Row(
                 children: [
-                  // Left Side: Template Game Board View
+                  // Left Side: Template Game Board View (+ preflight overlay)
                   Expanded(
                     flex: 1,
-                    child: GameViewTemplateWidget(
-                      board: _previewBoard,
-                      selectedSquare: _selectedSquare,
-                      legalMovesForSelected: _legalMoves,
-                      activeMoveIndex: _viewingMoveIndex,
-                      topPlayerName: topName,
-                      bottomPlayerName: bottomName,
-                      topTimeSeconds: timeSecs,
-                      bottomTimeSeconds: timeSecs,
-                      topIsActive: activeBoard.currentTurn == PieceColor.black,
-                      bottomIsActive:
-                          activeBoard.currentTurn == PieceColor.white,
-                      topCapturedPieces: activeBoard.capturedWhitePieces,
-                      bottomCapturedPieces: activeBoard.capturedBlackPieces,
-                      topIsWinner: blackWon,
-                      topIsLoser: whiteWon,
-                      bottomIsWinner: whiteWon,
-                      bottomIsLoser: blackWon,
-                      isGameOver: isCheckmate || isStalemate,
-                      gameOverTitle: isCheckmate
-                          ? 'CHECKMATE! $winnerName WINS 🏆'
-                          : 'STALEMATE! DRAW 🤝',
-                      hideGameOverOverlay: _hideGameOverOverlay,
-                      showSideMoveLogWhenWide: false,
-                      showBottomMoveTicker: !isMatch,
-                      onSquareTapped: _onPreviewSquareTapped,
-                      onSelectMove: _onSelectMoveIndex,
-                      onStepBack: _onStepBack,
-                      onStepForward: _onStepForward,
-                      onJumpToLive: _onJumpToLive,
-                      onResetBoard: _resetPreviewBoard,
-                      onToggleGameOverOverlay: () {
-                        setState(() {
-                          _hideGameOverOverlay = !_hideGameOverOverlay;
-                        });
-                      },
-                      onBackToHome: isMatch
-                          ? () {
-                              navProvider.endMatch();
-                              _resetPreviewBoard();
-                            }
-                          : null,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        GameViewTemplateWidget(
+                          board: _previewBoard,
+                          selectedSquare: _selectedSquare,
+                          legalMovesForSelected: _legalMoves,
+                          isFlipped: isFlipped,
+                          activeMoveIndex: _viewingMoveIndex,
+                          topPlayerName: topName,
+                          bottomPlayerName: bottomName,
+                          topTimeSeconds: topTime,
+                          bottomTimeSeconds: bottomTime,
+                          isUntimed: isUntimed,
+                          topIsActive:
+                              !_isEngineInitializing &&
+                              !isGameOver &&
+                              activeBoard.currentTurn == topPieceColor,
+                          bottomIsActive:
+                              !_isEngineInitializing &&
+                              !isGameOver &&
+                              activeBoard.currentTurn == bottomPieceColor,
+                          topCapturedPieces: topPieceColor == PieceColor.white
+                              ? activeBoard.capturedWhitePieces
+                              : activeBoard.capturedBlackPieces,
+                          bottomCapturedPieces:
+                              bottomPieceColor == PieceColor.white
+                              ? activeBoard.capturedWhitePieces
+                              : activeBoard.capturedBlackPieces,
+                          topIsWinner: topWon,
+                          topIsLoser: topLost,
+                          bottomIsWinner: bottomWon,
+                          bottomIsLoser: bottomLost,
+                          isGameOver: isGameOver,
+                          gameOverTitle: gameOverTitle,
+                          hideGameOverOverlay: _hideGameOverOverlay,
+                          showSideMoveLogWhenWide: false,
+                          showBottomMoveTicker: !isMatch,
+                          onSquareTapped: _onPreviewSquareTapped,
+                          onSelectMove: _onSelectMoveIndex,
+                          onStepBack: _onStepBack,
+                          onStepForward: _onStepForward,
+                          onJumpToLive: _onJumpToLive,
+                          onResetBoard: _resetPreviewBoard,
+                          onToggleGameOverOverlay: () {
+                            setState(() {
+                              _hideGameOverOverlay = !_hideGameOverOverlay;
+                            });
+                          },
+                          onBackToHome: isMatch
+                              ? () {
+                                  navProvider.endMatch();
+                                  _resetPreviewBoard();
+                                }
+                              : null,
+                        ),
+                        if (isBotMatch && _showPreflightOverlay)
+                          Positioned.fill(
+                            child: Container(
+                              color: Colors.black54,
+                              alignment: Alignment.center,
+                              child: BotPreflightOverlay(
+                                botName: botLabel,
+                                state: _preflightState,
+                                showManualActions: _showManualPreflightActions,
+                                onStartNow: () => _finishDesktopPreflight(),
+                                onRetry: _runDesktopBotPreflight,
+                                onCancel: () {
+                                  navProvider.endMatch();
+                                  _resetPreviewBoard();
+                                },
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   const VerticalDivider(
@@ -658,23 +1050,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                         if (provider.isMatchRunning &&
                             provider.currentRoute == DashboardPanelRoute.home) {
-                          final String botName =
-                              provider.activeMatchBotId != null
-                              ? '${provider.activeMatchBotId!.toUpperCase()} BOT'
-                              : 'Opponent';
-
                           return MatchControlPanelWidget(
-                            opponentName: botName,
-                            opponentElo: 1400,
-                            statusQuote: _isBotCalculating
-                                ? '$botName is calculating...'
-                                : 'Match in progress. Stay focused!',
+                            opponentName: isBotMatch
+                                ? '$botLabel BOT'
+                                : 'Opponent',
+                            opponentElo: isBotMatch ? botElo : 1200,
+                            statusQuote: statusQuote,
                             moveHistory: _previewBoard.moveHistory,
                             activeMoveIndex: _viewingMoveIndex,
-                            isGameOver: isCheckmate || isStalemate,
-                            resultTitle: isCheckmate
-                                ? '$winnerName WINS 🏆'
-                                : (isStalemate ? 'DRAW 🤝' : null),
+                            isGameOver: isGameOver,
+                            resultTitle: _isTimeout
+                                ? 'TIME OUT! $winnerName WINS ⏱'
+                                : (isCheckmate
+                                      ? '$winnerName WINS 🏆'
+                                      : (isStalemate ? 'DRAW 🤝' : null)),
                             onSelectMove: _onSelectMoveIndex,
                             onStepBack: _onStepBack,
                             onStepForward: _onStepForward,
@@ -710,6 +1099,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             child: LearnTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,
                               isEmbedded: true,
+                            ),
+                          ),
+                          DashboardPanelRoute.puzzles => _buildRightPanelPage(
+                            title: 'PUZZLE MAP',
+                            subtitle:
+                                'Conquer 18 tactical stages across 3 zones',
+                            onBackToPlayHub: () => provider.selectNavTab(0),
+                            child: PuzzlesMapScreen(
+                              isEmbedded: true,
+                              onOpenDrawer: widget.onOpenDrawer,
                             ),
                           ),
                           DashboardPanelRoute.stats => _buildRightPanelPage(
