@@ -388,7 +388,7 @@ class _BotRosterScreenState extends State<BotRosterScreen> {
       return Container(color: AppColors.backgroundDark, child: mainContent);
     }
 
-    final bool isDesktop = MediaQuery.of(context).size.width >= 800;
+    final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,

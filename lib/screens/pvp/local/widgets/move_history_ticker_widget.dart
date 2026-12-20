@@ -66,7 +66,7 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
         ? widget.moveHistory.length - 1
         : widget.activeMoveIndex;
 
-    const double itemWidth = 62.0;
+    const double itemWidth = 52.0;
     final double viewportWidth = _scrollController.position.viewportDimension;
     final double itemCenterOffset = (targetIndex * itemWidth) + (itemWidth / 2);
     final double centeredOffset = itemCenterOffset - (viewportWidth / 2);
@@ -91,10 +91,10 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isLive ? AppColors.surfaceDark : AppColors.gold,
           width: 1.5,
@@ -103,16 +103,16 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Top Row: Fixed 28px Reserved Space Horizontal Scrolling Moves List
+          // Top Row: Fixed 24px Compact Reserved Space Horizontal Scrolling Moves List
           SizedBox(
-            height: 28,
+            height: 24,
             child: widget.moveHistory.isEmpty
                 ? const Center(
                     child: Text(
                       'No moves played yet. Start playing!',
                       style: TextStyle(
                         color: AppColors.ivoryMuted,
-                        fontSize: 11,
+                        fontSize: 10,
                         fontStyle: FontStyle.italic,
                       ),
                     ),
@@ -144,14 +144,14 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                       return GestureDetector(
                         onTap: () => widget.onSelectMove(index),
                         child: Container(
-                          margin: const EdgeInsets.only(right: 6),
+                          margin: const EdgeInsets.only(right: 4),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                            horizontal: 6,
+                            vertical: 2,
                           ),
                           decoration: BoxDecoration(
                             color: cardBgColor,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(5),
                             border: Border.all(
                               color: cardBorderColor,
                               width: 1,
@@ -160,7 +160,7 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                           child: Text(
                             '$stepNumber. ${move.san}',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 10,
                               fontWeight: isSelected
                                   ? FontWeight.bold
                                   : FontWeight.w600,
@@ -173,16 +173,16 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                   ),
           ),
 
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
 
           // Bottom Row: Stepper Controls
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               IconButton(
-                iconSize: 18,
+                iconSize: 16,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 icon: const Icon(Icons.first_page, color: AppColors.ivory),
                 tooltip: 'Start of Game',
                 onPressed: widget.moveHistory.isEmpty
@@ -190,9 +190,9 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                     : () => widget.onSelectMove(0),
               ),
               IconButton(
-                iconSize: 18,
+                iconSize: 16,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 icon: const Icon(Icons.chevron_left, color: AppColors.gold),
                 tooltip: 'Undo Move (Prev)',
                 onPressed: widget.moveHistory.isEmpty
@@ -202,15 +202,15 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
               if (widget.isGameOver)
                 InkWell(
                   onTap: widget.onShowResult,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                      horizontal: 8,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.gold,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppColors.gold),
                       boxShadow: const [
                         BoxShadow(
@@ -225,14 +225,14 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                       children: [
                         Icon(
                           Icons.emoji_events,
-                          size: 13,
+                          size: 12,
                           color: AppColors.backgroundDark,
                         ),
                         SizedBox(width: 4),
                         Text(
                           'RESULT 🏆',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 9.5,
                             fontWeight: FontWeight.bold,
                             color: AppColors.backgroundDark,
                           ),
@@ -244,23 +244,23 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
               else
                 InkWell(
                   onTap: widget.onJumpToLive,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                      horizontal: 8,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
                       color: isLive
                           ? AppColors.gold.withAlpha(40)
                           : AppColors.gold,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppColors.gold),
                     ),
                     child: Text(
                       isLive ? 'LIVE TURN' : 'JUMP TO LIVE ›|',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 9.5,
                         fontWeight: FontWeight.bold,
                         color: isLive
                             ? AppColors.gold
@@ -270,17 +270,17 @@ class _MoveHistoryTickerWidgetState extends State<MoveHistoryTickerWidget> {
                   ),
                 ),
               IconButton(
-                iconSize: 18,
+                iconSize: 16,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 icon: const Icon(Icons.chevron_right, color: AppColors.gold),
                 tooltip: 'Redo Move (Next)',
                 onPressed: isLive ? null : widget.onStepForward,
               ),
               IconButton(
-                iconSize: 18,
+                iconSize: 16,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 icon: const Icon(Icons.refresh, color: AppColors.ivory),
                 tooltip: 'Reset Board',
                 onPressed: widget.onResetBoard,

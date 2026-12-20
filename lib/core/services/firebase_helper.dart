@@ -305,6 +305,10 @@ class FirebaseHelper {
     required bool isDraw,
     required int eloDelta,
   }) async {
+    if (isAnonymous) {
+      debugPrint('[FirebaseHelper] Anonymous guest users cannot update stats.');
+      return;
+    }
     try {
       final statsDocRef = _firestore.collection('stats').doc(uid);
       await _firestore.runTransaction((transaction) async {
@@ -374,6 +378,12 @@ class FirebaseHelper {
     required String pgn,
     required List<Map<String, dynamic>> moves,
   }) async {
+    if (isAnonymous) {
+      debugPrint(
+        '[FirebaseHelper] Anonymous guest users cannot save match records to storage.',
+      );
+      return;
+    }
     try {
       final matchDocRef = _firestore.collection('matches').doc();
       final String matchId = matchDocRef.id;

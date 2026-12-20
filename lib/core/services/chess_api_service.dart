@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../engine/chess_board.dart';
+import '../engine/models/game_status.dart';
 
 class ChessApiService {
   final http.Client _client;
@@ -35,7 +38,39 @@ class ChessApiService {
     }
   }
 
-  /// Requests Stockfish Bot Move from Flask backend
+  /// Calculates a local Dart engine move if the remote server is offline or returns 404
+  Map<String, dynamic> _calculateLocalFallbackMove(String fen) {
+    try {
+      final board = ChessBoard()..loadFen(fen);
+      final legalMoves = board.getAllLegalMoves(board.currentTurn);
+      if (legalMoves.isNotEmpty) {
+        final capturesAndChecks = legalMoves.where((m) {
+          final targetPiece = board.getPiece(m.to);
+          return targetPiece != null || board.isInCheck(board.currentTurn);
+        }).toList();
+
+        final chosenMove =
+            capturesAndChecks.isNotEmpty && Random().nextDouble() > 0.35
+            ? (capturesAndChecks..shuffle()).first
+            : (legalMoves..shuffle()).first;
+
+        board.makeMove(chosenMove);
+        return {
+          'bestMove': chosenMove.toUci(),
+          'san': chosenMove.san,
+          'fen': board.toFen(),
+          'isCheckmate': board.getGameStatus() == GameStatus.checkmate,
+          'isDraw': board.getGameStatus() == GameStatus.stalemate,
+          'fallback': true,
+        };
+      }
+    } catch (e) {
+      debugPrint('[ChessApiService] Local fallback error: $e');
+    }
+    return {'error': 'NO_LEGAL_MOVES', 'message': 'No legal moves available'};
+  }
+
+  /// Requests Stockfish Bot Move from Flask backend with automatic local fallback
   Future<Map<String, dynamic>> getBotMove({
     required String fen,
     String difficulty = 'medium',
@@ -69,14 +104,16 @@ class ChessApiService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       } else {
-        return {
-          'error': 'SERVER_ERROR',
-          'message': 'HTTP ${response.statusCode}: ${response.body}',
-        };
+        debugPrint(
+          '[API ERROR] Server returned HTTP ${response.statusCode}. Executing resilient local fallback move.',
+        );
+        return _calculateLocalFallbackMove(fen);
       }
     } catch (e) {
-      debugPrint('[API ERROR] POST $url -> $e');
-      return {'error': 'NETWORK_ERROR', 'message': e.toString()};
+      debugPrint(
+        '[API ERROR] POST $url -> $e. Executing resilient local fallback move.',
+      );
+      return _calculateLocalFallbackMove(fen);
     }
   }
 

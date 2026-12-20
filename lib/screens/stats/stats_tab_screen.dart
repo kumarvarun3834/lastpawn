@@ -10,7 +10,7 @@ class StatsTabScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDesktop = MediaQuery.of(context).size.width >= 800;
+    final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
       appBar: isDesktop

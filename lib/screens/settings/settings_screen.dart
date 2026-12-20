@@ -22,7 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final user = FirebaseHelper().currentUser;
     final bool isGuest = FirebaseHelper().isAnonymous;
-    final bool isDesktop = MediaQuery.of(context).size.width >= 800;
+    final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
 
     return Scaffold(
       appBar: isDesktop
