@@ -1158,7 +1158,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           DashboardPanelRoute.profile => _buildRightPanelPage(
                             title: 'PLAYER PROFILE',
-                            subtitle: 'Rank, achievements, and preferences',
+                            subtitle: 'Rank and preferences',
                             onBackToPlayHub: () => provider.selectNavTab(0),
                             child: ProfileTabScreen(
                               onOpenDrawer: widget.onOpenDrawer,

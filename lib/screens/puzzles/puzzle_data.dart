@@ -527,6 +527,103 @@ class PuzzleXpStats {
   int get level => (xp ~/ xpPerLevel) + 1;
   int get xpInCurrentLevel => xp % xpPerLevel;
   double get levelProgress => xpInCurrentLevel / xpPerLevel;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is PuzzleXpStats &&
+            other.xp == xp &&
+            other.streak == streak &&
+            other.bestStreak == bestStreak &&
+            other.solvedCount == solvedCount;
+  }
+
+  @override
+  int get hashCode => Object.hash(xp, streak, bestStreak, solvedCount);
+}
+
+class PuzzleRewardSummary {
+  final int xpDelta;
+  final int baseXp;
+  final int streakBonus;
+  final int speedBonus;
+  final String speedTier;
+  final int solveTimeMs;
+  final int streakCount;
+  final int totalXp;
+  final int level;
+
+  const PuzzleRewardSummary({
+    required this.xpDelta,
+    required this.baseXp,
+    required this.streakBonus,
+    required this.speedBonus,
+    required this.speedTier,
+    required this.solveTimeMs,
+    required this.streakCount,
+    this.totalXp = 0,
+    this.level = 1,
+  });
+
+  factory PuzzleRewardSummary.compute({
+    required int solveTimeMs,
+    required int streakCount,
+    required int mistakes,
+    required bool usedHint,
+  }) {
+    final cleanSolve = mistakes == 0 && !usedHint;
+    final inStreak = cleanSolve && streakCount >= 2;
+    const baseXp = 1;
+    final streakBonus = inStreak ? 1 : 0;
+
+    int speedBonus = 0;
+    String speedTier = 'normal';
+    if (solveTimeMs >= 400 && solveTimeMs < 3000 && inStreak) {
+      speedBonus = 10;
+      speedTier = 'blitz_streak_3s';
+    } else if (solveTimeMs >= 400 && solveTimeMs < 5000) {
+      speedBonus = 5;
+      speedTier = 'fast_5s';
+    }
+
+    return PuzzleRewardSummary(
+      xpDelta: baseXp + streakBonus + speedBonus,
+      baseXp: baseXp,
+      streakBonus: streakBonus,
+      speedBonus: speedBonus,
+      speedTier: speedTier,
+      solveTimeMs: solveTimeMs,
+      streakCount: streakCount,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is PuzzleRewardSummary &&
+            other.xpDelta == xpDelta &&
+            other.baseXp == baseXp &&
+            other.streakBonus == streakBonus &&
+            other.speedBonus == speedBonus &&
+            other.speedTier == speedTier &&
+            other.solveTimeMs == solveTimeMs &&
+            other.streakCount == streakCount &&
+            other.totalXp == totalXp &&
+            other.level == level;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    xpDelta,
+    baseXp,
+    streakBonus,
+    speedBonus,
+    speedTier,
+    solveTimeMs,
+    streakCount,
+    totalXp,
+    level,
+  );
 }
 
 class PuzzleProgressStore {

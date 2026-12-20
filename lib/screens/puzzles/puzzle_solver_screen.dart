@@ -6,65 +6,12 @@ import '../../core/engine/chess_board.dart';
 import '../../core/engine/models/board_square.dart';
 import '../../core/engine/models/chess_move.dart';
 import '../../core/engine/models/piece.dart';
+import '../../core/services/puzzle_level_stream_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../pvp/local/widgets/chess_board_widget.dart';
 import 'puzzle_data.dart';
 
-class PuzzleRewardSummary {
-  final int xpDelta;
-  final int baseXp;
-  final int streakBonus;
-  final int speedBonus;
-  final String speedTier;
-  final int solveTimeMs;
-  final int streakCount;
-  final int totalXp;
-  final int level;
-
-  const PuzzleRewardSummary({
-    required this.xpDelta,
-    required this.baseXp,
-    required this.streakBonus,
-    required this.speedBonus,
-    required this.speedTier,
-    required this.solveTimeMs,
-    required this.streakCount,
-    this.totalXp = 0,
-    this.level = 1,
-  });
-
-  factory PuzzleRewardSummary.compute({
-    required int solveTimeMs,
-    required int streakCount,
-    required int mistakes,
-    required bool usedHint,
-  }) {
-    final cleanSolve = mistakes == 0 && !usedHint;
-    final inStreak = cleanSolve && streakCount >= 2;
-    const baseXp = 1;
-    final streakBonus = inStreak ? 1 : 0;
-
-    int speedBonus = 0;
-    String speedTier = 'normal';
-    if (solveTimeMs >= 400 && solveTimeMs < 3000 && inStreak) {
-      speedBonus = 10;
-      speedTier = 'blitz_streak_3s';
-    } else if (solveTimeMs >= 400 && solveTimeMs < 5000) {
-      speedBonus = 5;
-      speedTier = 'fast_5s';
-    }
-
-    return PuzzleRewardSummary(
-      xpDelta: baseXp + streakBonus + speedBonus,
-      baseXp: baseXp,
-      streakBonus: streakBonus,
-      speedBonus: speedBonus,
-      speedTier: speedTier,
-      solveTimeMs: solveTimeMs,
-      streakCount: streakCount,
-    );
-  }
-}
+export 'puzzle_data.dart' show PuzzleRewardSummary;
 
 class PuzzleSolverScreen extends StatefulWidget {
   final PuzzleStage stage;
@@ -207,7 +154,6 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
   int _elapsedMs = 0;
   PuzzleRewardSummary? _lastReward;
   String? _statusMessage;
-  bool _statusIsError = false;
   int _boardEpoch = 0;
 
   @override
@@ -236,8 +182,10 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
   @override
   void didUpdateWidget(covariant PuzzleSolverPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.stage.stageNumber != widget.stage.stageNumber ||
-        oldWidget.stage.fen != widget.stage.fen) {
+    if ((oldWidget.stage.stageNumber != widget.stage.stageNumber ||
+            oldWidget.stage.fen != widget.stage.fen) &&
+        (_stage.stageNumber != widget.stage.stageNumber ||
+            _stage.fen != widget.stage.fen)) {
       _stage = widget.stage;
       _isEndlessShuffle = false;
       _resetPuzzle(resetStageMistakes: true);
@@ -289,7 +237,6 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
       _earnedStars = 0;
       _lastReward = null;
       _statusMessage = null;
-      _statusIsError = false;
       _boardEpoch++;
     });
     _startSolveTimer();
@@ -306,7 +253,6 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
       _hasWrongMove = false;
       _showHintBanner = false;
       _statusMessage = null;
-      _statusIsError = false;
       _boardEpoch++;
     });
     if (_isSolved) {
@@ -389,10 +335,9 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
         _wrongToSquare = move.to;
         _hasWrongMove = true;
         _showHintBanner = false;
-        _statusMessage = 'Wrong move — tap Retry to try again';
-        _statusIsError = true;
+        _statusMessage = null;
       });
-      unawaited(PuzzleProgressStore.resetLocalStreak());
+      unawaited(PuzzleLevelStreamService().resetLocalStreak());
       return;
     }
 
@@ -410,7 +355,6 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
       _isAutoPlaying = true;
       _showHintBanner = false;
       _statusMessage = 'Good move';
-      _statusIsError = false;
     });
 
     Future.delayed(const Duration(milliseconds: 450), () {
@@ -420,7 +364,6 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
         _solutionStep = nextStep + 1;
         _isAutoPlaying = false;
         _statusMessage = 'Finish the line';
-        _statusIsError = false;
       });
     });
   }
@@ -451,11 +394,11 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
       _wrongToSquare = null;
       _hasWrongMove = false;
       _statusMessage = 'Cleared';
-      _statusIsError = false;
     });
 
+    final levelService = PuzzleLevelStreamService();
     if (!_isEndlessShuffle) {
-      final updated = await PuzzleProgressStore.saveStageStars(
+      final updated = await levelService.saveStageStars(
         _stage.stageNumber,
         stars,
       );
@@ -464,25 +407,14 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
     }
 
     // Persist XP & streak locally via SharedPreferences (no cloud/Firebase storage).
-    final updatedXp = await PuzzleProgressStore.addLocalXp(
-      xpDelta: reward.xpDelta,
+    final savedReward = await levelService.addLocalXp(
+      reward: reward,
       cleanSolve: cleanSolve,
     );
     if (!mounted) return;
-    final savedReward = PuzzleRewardSummary(
-      xpDelta: reward.xpDelta,
-      baseXp: reward.baseXp,
-      streakBonus: reward.streakBonus,
-      speedBonus: reward.speedBonus,
-      speedTier: reward.speedTier,
-      solveTimeMs: solveTimeMs,
-      streakCount: updatedXp.streak,
-      totalXp: updatedXp.xp,
-      level: updatedXp.level,
-    );
     setState(() {
       _lastReward = savedReward;
-      _streak = updatedXp.streak;
+      _streak = savedReward.streakCount;
     });
     widget.onRewardEarned?.call(savedReward);
   }
@@ -714,21 +646,15 @@ class _PuzzleSolverPanelState extends State<PuzzleSolverPanel> {
         margin: const EdgeInsets.only(top: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: (_statusIsError ? AppColors.error : AppColors.success)
-              .withAlpha(32),
+          color: AppColors.success.withAlpha(32),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: (_statusIsError ? AppColors.error : AppColors.success)
-                .withAlpha(155),
-          ),
+          border: Border.all(color: AppColors.success.withAlpha(155)),
         ),
         child: Row(
           children: [
-            Icon(
-              _statusIsError
-                  ? Icons.cancel_rounded
-                  : Icons.check_circle_outline_rounded,
-              color: _statusIsError ? AppColors.error : AppColors.success,
+            const Icon(
+              Icons.check_circle_outline_rounded,
+              color: AppColors.success,
               size: 16,
             ),
             const SizedBox(width: 8),

@@ -32,7 +32,6 @@ class AppDefaults {
   static const String recentMatchesTitle = 'RECENT MATCHES';
   static const String trainingModulesTitle = 'TRAINING MODULES';
   static const String careerMetricsTitle = 'CAREER METRICS';
-  static const String achievementsTitle = 'UNLOCKED ACHIEVEMENTS';
   static const String preferencesTitle = 'APPLICATION PREFERENCES';
 
   // Time & Match Defaults
@@ -66,7 +65,4 @@ class AppDefaults {
 
   // Default Recent Matches (Empty initial state before backend sync)
   static const List<Map<String, String>> defaultRecentMatches = [];
-
-  // Default Achievements (Empty initial state before backend sync)
-  static const List<Map<String, String>> defaultAchievements = [];
 }
