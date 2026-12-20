@@ -559,12 +559,31 @@ BOT_PROFILES = [
 ]
 
 
+# Maps generic difficulty strings to target Elo custom archetypes when no specific botId is given
+DIFFICULTY_TO_ELO = {
+    "beginner": 400,
+    "easy": 800,
+    "medium": 1400,
+    "hard": 2000,
+    "expert": 2400,
+    "grandmaster": 2850,
+}
+
+
 def get_bot_profile(bot_id: str) -> dict:
-    """Retrieves a bot profile dictionary by ID from the BOT_PROFILES list."""
-    bot_id_clean = bot_id.lower()
+    """Retrieves a bot profile dictionary by ID or generic difficulty from BOT_PROFILES."""
+    bot_id_clean = (bot_id or "hex").strip().lower()
     for bot in BOT_PROFILES:
         if bot["id"] == bot_id_clean:
             return bot
+
+    if bot_id_clean in DIFFICULTY_TO_ELO:
+        target_elo = DIFFICULTY_TO_ELO[bot_id_clean]
+        if target_elo >= 2850:
+            return BOT_PROFILES[-1]  # The Last Pawn (2850 Elo)
+        closest = min(BOT_PROFILES, key=lambda b: abs(b["elo"] - target_elo))
+        return closest
+
     return BOT_PROFILES[12]  # Fallback to Hex (1400 Elo)
 
 

@@ -8,6 +8,8 @@ import '../config/api_config.dart';
 class PvPSocketService {
   socket_io.Socket? _socket;
   bool _isConnected = false;
+  bool _isDisposed = false;
+  final Set<String> _attemptedBaseUrls = <String>{};
 
   bool get isConnected => _isConnected;
   String? get socketId => _socket?.id;
@@ -43,12 +45,36 @@ class PvPSocketService {
       _opponentDisconnectedController.stream;
   Stream<Map<String, dynamic>> get onError => _errorController.stream;
 
-  void connect() {
-    if (_socket != null && _socket!.connected) return;
+  void _emitIfMap(
+    StreamController<Map<String, dynamic>> controller,
+    dynamic data,
+  ) {
+    if (controller.isClosed) return;
+    if (data is Map) {
+      controller.add(Map<String, dynamic>.from(data));
+    } else if (data != null) {
+      controller.add({'message': data.toString()});
+    }
+  }
 
-    // Use direct websocket transport to prevent Cloudflare / HF Space proxy polling upgrade failures
+  void connect() {
+    if (_isDisposed) return;
+    if (_socket != null && _socket!.connected) return;
+    _attemptedBaseUrls.clear();
+    _connectToBaseUrl(ApiConfig.httpBaseUrl);
+  }
+
+  void _connectToBaseUrl(String baseUrl) {
+    if (_isDisposed) return;
+    _attemptedBaseUrls.add(baseUrl);
+    final wsUrl = ApiConfig.toWsUrl(baseUrl);
+
+    _socket?.disconnect();
+    _socket?.dispose();
+
+    // Use direct websocket transport to avoid proxy polling upgrade failures
     _socket = socket_io.io(
-      ApiConfig.wsBaseUrl,
+      wsUrl,
       socket_io.OptionBuilder()
           .setTransports(['websocket'])
           .disableAutoConnect()
@@ -59,67 +85,82 @@ class PvPSocketService {
 
     _socket!.onConnect((_) {
       _isConnected = true;
-      debugPrint('[PvPSocketService] Connected to backend WS: ${_socket!.id}');
+      ApiConfig.setActiveBackend(baseUrl);
+      debugPrint('[PvPSocketService] Connected to $wsUrl: ${_socket!.id}');
     });
 
     _socket!.onDisconnect((_) {
       _isConnected = false;
-      debugPrint('[PvPSocketService] Disconnected from backend WS');
+      debugPrint('[PvPSocketService] Disconnected from $wsUrl');
     });
 
     _socket!.onConnectError((data) {
       _isConnected = false;
-      debugPrint('[PvPSocketService] Connection Error: $data');
-      _errorController.add({
-        'code': 'CONNECT_ERROR',
-        'message': data.toString(),
-      });
+      debugPrint('[PvPSocketService] Connection Error on $wsUrl: $data');
+
+      // Automatic failover to next configured host (e.g., Fly.io -> Render)
+      final nextHost = ApiConfig.backendBaseUrls.cast<String?>().firstWhere(
+        (u) => u != null && !_attemptedBaseUrls.contains(u),
+        orElse: () => null,
+      );
+      if (nextHost != null && !_isDisposed) {
+        debugPrint('[PvPSocketService] Failing over WebSocket to $nextHost');
+        _connectToBaseUrl(nextHost);
+        return;
+      }
+
+      if (!_errorController.isClosed) {
+        _errorController.add({
+          'code': 'CONNECT_ERROR',
+          'message': data.toString(),
+        });
+      }
     });
 
-    _socket!.on('ROOM_CREATED', (data) {
-      _roomCreatedController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventRoomCreated, (data) {
+      _emitIfMap(_roomCreatedController, data);
     });
 
-    _socket!.on('ROOM_JOINED', (data) {
-      _roomJoinedController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventRoomJoined, (data) {
+      _emitIfMap(_roomJoinedController, data);
     });
 
-    _socket!.on('MATCH_STARTED', (data) {
-      _matchStartedController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventMatchStarted, (data) {
+      _emitIfMap(_matchStartedController, data);
     });
 
-    _socket!.on('MOVE_RELAYED', (data) {
-      _moveRelayedController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventMoveRelayed, (data) {
+      _emitIfMap(_moveRelayedController, data);
     });
 
-    _socket!.on('INVALID_MOVE', (data) {
-      _invalidMoveController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventInvalidMove, (data) {
+      _emitIfMap(_invalidMoveController, data);
     });
 
-    _socket!.on('MATCH_ENDED', (data) {
-      _matchEndedController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventMatchEnded, (data) {
+      _emitIfMap(_matchEndedController, data);
     });
 
-    _socket!.on('OPPONENT_DISCONNECTED', (data) {
-      _opponentDisconnectedController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventOpponentDisconnected, (data) {
+      _emitIfMap(_opponentDisconnectedController, data);
     });
 
-    _socket!.on('ERROR', (data) {
-      _errorController.add(Map<String, dynamic>.from(data));
+    _socket!.on(ApiConfig.eventError, (data) {
+      _emitIfMap(_errorController, data);
     });
 
     _socket!.connect();
   }
 
   void createRoom({required String displayName, String timeControl = '10+0'}) {
-    _socket?.emit('CREATE_ROOM', {
+    _socket?.emit(ApiConfig.eventCreateRoom, {
       'displayName': displayName,
       'timeControl': timeControl,
     });
   }
 
   void joinRoom({required String roomCode, required String displayName}) {
-    _socket?.emit('JOIN_ROOM', {
+    _socket?.emit(ApiConfig.eventJoinRoom, {
       'roomCode': roomCode,
       'displayName': displayName,
     });
@@ -131,12 +172,16 @@ class PvPSocketService {
     required String uci,
     required String fen,
   }) {
-    _socket?.emit('MAKE_MOVE', {
+    _socket?.emit(ApiConfig.eventMakeMove, {
       'roomId': roomId,
       'san': san,
       'uci': uci,
       'fen': fen,
     });
+  }
+
+  void resignRoom({required String roomId}) {
+    _socket?.emit(ApiConfig.eventResign, {'roomId': roomId});
   }
 
   void disconnect() {
@@ -147,6 +192,7 @@ class PvPSocketService {
   }
 
   void dispose() {
+    _isDisposed = true;
     disconnect();
     _roomCreatedController.close();
     _roomJoinedController.close();

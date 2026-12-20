@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: lastpawn-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: SECRET_KEY
+        generateValue: true

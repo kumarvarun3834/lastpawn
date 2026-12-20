@@ -106,21 +106,53 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
 
     _subscriptions.add(
       _socketService.onMoveRelayed.listen((data) {
-        setState(() {
-          board.loadFen(data['fen']);
-          selectedSquare = null;
-          legalMovesForSelected = [];
-        });
-
-        if (data['isCheckmate'] == true || data['isDraw'] == true) {
-          isGameActive = false;
-          gameTimer?.cancel();
-          final winner = data['winner'];
-          final message = winner == (myColor == PieceColor.white ? 'W' : 'B')
-              ? 'Victory! You Won 🎉'
-              : (winner == null ? 'Game Over: Draw' : 'Defeat! Opponent Won');
-          _showGameOverDialog(message);
+        if (!mounted) return;
+        final fen = data['fen'];
+        if (fen is String) {
+          setState(() {
+            board.loadFen(fen);
+            selectedSquare = null;
+            legalMovesForSelected = [];
+          });
         }
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onInvalidMove.listen((data) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(data['message'] ?? 'Invalid move rejected by server'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }),
+    );
+
+    _subscriptions.add(
+      _socketService.onMatchEnded.listen((data) {
+        if (!mounted || !isGameActive) return;
+        isGameActive = false;
+        gameTimer?.cancel();
+        final finalFen = data['finalFen'];
+        if (finalFen is String) {
+          setState(() {
+            board.loadFen(finalFen);
+            selectedSquare = null;
+            legalMovesForSelected = [];
+          });
+        }
+        final winner = data['winner'];
+        final reason = data['reason'];
+        final myCode = myColor == PieceColor.white ? 'W' : 'B';
+        final suffix = reason == 'resignation' ? ' (Resignation)' : '';
+        final message = winner == myCode
+            ? 'Victory! You Won$suffix 🎉'
+            : (winner == null
+                  ? 'Game Over: Draw'
+                  : 'Defeat! Opponent Won$suffix');
+        _showGameOverDialog(message);
       }),
     );
 

@@ -15,10 +15,12 @@ from bot_profiles import get_bot_profile, get_random_personality_at_elo
 from bot_state_manager import calculate_bot_state
 from difficulty_manager import get_engine_depth, get_thinking_delay, configure_engine_elo
 
+MAX_TOTAL_DELAY_SECONDS = 1.5
+
 
 def select_personality_move(
     board: chess.Board,
-    bot_id: str = "hex",
+    bot_id: Optional[str] = "hex",
     personality_type: Optional[str] = None,
     engine: Optional[chess.engine.SimpleEngine] = None,
     time_limit_ms: int = 800,
@@ -27,19 +29,21 @@ def select_personality_move(
     Evaluates position and selects a personality-driven move for specified bot character
     or dynamic fixed-Elo personality archetype.
     """
-    if bot_id.startswith("custom_") or personality_type:
-        parts = bot_id.split("_")
+    normalized_bot_id = (bot_id or "hex").strip()
+
+    if normalized_bot_id.startswith("custom_") or personality_type:
+        parts = normalized_bot_id.split("_")
         target_elo = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 1400
         p_type = personality_type or (parts[2] if len(parts) >= 3 else None)
         profile = get_random_personality_at_elo(target_elo, p_type)
     else:
-        profile = get_bot_profile(bot_id)
+        profile = get_bot_profile(normalized_bot_id)
 
     bot_elo = profile["elo"]
     blunder_rate = profile.get("blunder_rate", 0.0)
 
     start_time = time.time()
-    thinking_delay = get_thinking_delay(bot_elo)
+    thinking_delay = min(get_thinking_delay(bot_elo), MAX_TOTAL_DELAY_SECONDS)
 
     # 1. Determine dynamic match state
     bot_state = calculate_bot_state(board, profile)
@@ -66,7 +70,7 @@ def select_personality_move(
     if not best_move:
         legal_moves = list(board.legal_moves)
         if not legal_moves:
-            return {"error": "No legal moves available"}
+            return {"error": "NO_LEGAL_MOVES", "message": "No legal moves available"}
 
         if should_blunder or bot_elo <= 600:
             best_move = random.choice(legal_moves)
@@ -81,7 +85,7 @@ def select_personality_move(
             else:
                 best_move = random.choice(legal_moves)
 
-    # Apply natural thinking delay
+    # Apply natural thinking delay (capped to keep HTTP responses well under client timeouts)
     elapsed = time.time() - start_time
     if elapsed < thinking_delay:
         time.sleep(thinking_delay - elapsed)

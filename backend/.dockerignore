@@ -1,0 +1,8 @@
+__pycache__/
+*$py.class
+tests/
+.pytest_cache/
+fly.toml
+.env
+README.md
+.git/
