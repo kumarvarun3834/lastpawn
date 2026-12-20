@@ -39,7 +39,10 @@ class _BotScreenState extends State<BotScreen> {
   late String difficulty;
   late PieceColor playerColor;
   bool isThinking = false;
+  bool _isEngineInitializing = false;
   bool isGameActive = true;
+
+  static const Duration _openingBotDelay = Duration(milliseconds: 900);
 
   late int playerTimeSeconds;
   late int botTimeSeconds;
@@ -58,8 +61,9 @@ class _BotScreenState extends State<BotScreen> {
     _startTimer();
 
     if (playerColor == PieceColor.black) {
+      _isEngineInitializing = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _triggerBotMove();
+        _triggerBotMove(isOpening: true);
       });
     }
   }
@@ -69,7 +73,9 @@ class _BotScreenState extends State<BotScreen> {
     if (widget.initialTimeSeconds <= 0) return; // Untimed / No Limit mode
 
     gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!isGameActive) return;
+      if (!isGameActive || _isEngineInitializing || board.moveHistory.isEmpty) {
+        return;
+      }
       setState(() {
         if (board.currentTurn == playerColor) {
           if (playerTimeSeconds > 0) playerTimeSeconds--;
@@ -94,12 +100,13 @@ class _BotScreenState extends State<BotScreen> {
       playerTimeSeconds = widget.initialTimeSeconds;
       botTimeSeconds = widget.initialTimeSeconds;
       isGameActive = true;
+      _isEngineInitializing = playerColor == PieceColor.black;
       _viewingMoveIndex = -1;
       _hideGameOverOverlay = false;
     });
     _startTimer();
     if (playerColor == PieceColor.black) {
-      _triggerBotMove();
+      _triggerBotMove(isOpening: true);
     }
   }
 
@@ -211,19 +218,34 @@ class _BotScreenState extends State<BotScreen> {
     }
   }
 
-  Future<void> _triggerBotMove() async {
-    setState(() => isThinking = true);
+  Future<void> _triggerBotMove({bool isOpening = false}) async {
+    setState(() {
+      isThinking = true;
+      if (isOpening) _isEngineInitializing = true;
+    });
 
     final currentFen = board.toFen();
+    final stopwatch = Stopwatch()..start();
     final result = await _apiService.getBotMove(
       fen: currentFen,
       difficulty: difficulty,
       botId: widget.botId,
     );
+    stopwatch.stop();
+
+    if (isOpening) {
+      final remaining = _openingBotDelay - stopwatch.elapsed;
+      if (remaining > Duration.zero) {
+        await Future.delayed(remaining);
+      }
+    }
 
     if (!mounted) return;
 
-    setState(() => isThinking = false);
+    setState(() {
+      isThinking = false;
+      if (isOpening) _isEngineInitializing = false;
+    });
 
     if (result.containsKey('san')) {
       final updatedFen = result['fen'] as String?;
@@ -337,7 +359,24 @@ class _BotScreenState extends State<BotScreen> {
         backgroundColor: AppColors.surfaceDark,
         iconTheme: const IconThemeData(color: AppColors.gold, size: 20),
       ),
-      body: SafeArea(child: gameTemplate),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            gameTemplate,
+            if (_isEngineInitializing)
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: LinearProgressIndicator(
+                  minHeight: 2,
+                  color: AppColors.gold,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
