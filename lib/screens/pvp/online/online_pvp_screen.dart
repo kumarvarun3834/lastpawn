@@ -73,6 +73,11 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
   BoardSquare? selectedSquare;
   List<ChessMove> legalMovesForSelected = [];
 
+  // Premove queue (executed automatically on player's turn with 0s clock cost)
+  BoardSquare? _premoveFrom;
+  BoardSquare? _premoveTo;
+  PieceType? _premovePromotion;
+
   // Identity
   String _myUid = '';
   String _myShortId = '';
@@ -375,6 +380,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           board = ChessBoard();
           selectedSquare = null;
           legalMovesForSelected = [];
+          _clearPremove();
           isGameActive = !_isRollingSide;
         });
         _presenceService.setStatus('in_game', roomId: roomId);
@@ -414,6 +420,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
             selectedSquare = null;
             legalMovesForSelected = [];
           });
+          _tryExecutePremove();
         }
       }),
     );
@@ -439,6 +446,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           if (fen is String) board.loadFen(fen);
           _applyRoomMetadata(data);
         });
+        _tryExecutePremove();
       }),
     );
 
@@ -504,6 +512,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
           _hideGameOverOverlay = false;
           selectedSquare = null;
           legalMovesForSelected = [];
+          _clearPremove();
         });
         _presenceService.setStatus('online');
       }),
@@ -588,6 +597,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       board = ChessBoard();
       selectedSquare = null;
       legalMovesForSelected = [];
+      _clearPremove();
       isInLobby = false;
       isWaitingForOpponent = false;
       _serverEndMessage = null;
@@ -628,6 +638,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       board = ChessBoard();
       selectedSquare = null;
       legalMovesForSelected = [];
+      _clearPremove();
       _activeRollPayload = rollData;
       _isRollingSide = true;
       isGameActive = false;
@@ -1038,10 +1049,146 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
     });
   }
 
+  void _clearPremove() {
+    _premoveFrom = null;
+    _premoveTo = null;
+    _premovePromotion = null;
+  }
+
+  bool _isPseudoPremoveTarget(Piece piece, BoardSquare from, BoardSquare to) {
+    if (from == to) return false;
+    final dr = to.rank - from.rank;
+    final df = (to.file - from.file).abs();
+    final adr = dr.abs();
+
+    switch (piece.type) {
+      case PieceType.pawn:
+        final dir = piece.color == PieceColor.white ? -1 : 1;
+        final startRank = piece.color == PieceColor.white ? 6 : 1;
+        if (df == 0 && dr == dir) return true;
+        if (df == 0 && from.rank == startRank && dr == dir * 2) return true;
+        if (df == 1 && dr == dir) return true;
+        return false;
+      case PieceType.knight:
+        return (adr == 2 && df == 1) || (adr == 1 && df == 2);
+      case PieceType.bishop:
+        return adr == df;
+      case PieceType.rook:
+        return dr == 0 || df == 0;
+      case PieceType.queen:
+        return dr == 0 || df == 0 || adr == df;
+      case PieceType.king:
+        return (adr <= 1 && df <= 1) || (dr == 0 && df == 2);
+    }
+  }
+
+  void _tryExecutePremove() {
+    if (!mounted ||
+        !isGameActive ||
+        _isRollingSide ||
+        myColor == null ||
+        board.currentTurn != myColor ||
+        _premoveFrom == null ||
+        _premoveTo == null) {
+      return;
+    }
+
+    final from = _premoveFrom!;
+    final to = _premoveTo!;
+    final promo = _premovePromotion;
+    _clearPremove();
+
+    final legalMoves = board
+        .getLegalMoves(from)
+        .where((m) => m.to == to)
+        .toList();
+    if (legalMoves.isEmpty) {
+      setState(() {});
+      return;
+    }
+
+    final ChessMove move = promo != null
+        ? legalMoves.firstWhere(
+            (m) => m.promotion == promo,
+            orElse: () => legalMoves.first,
+          )
+        : legalMoves.first;
+
+    final san = move.san;
+    board.makeMove(move);
+
+    if (roomId != null) {
+      _socketService.sendMove(
+        roomId: roomId!,
+        san: san,
+        uci: move.toUci(),
+        fen: board.toFen(),
+        isPremove: true,
+      );
+    }
+
+    setState(() {
+      selectedSquare = null;
+      legalMovesForSelected = [];
+      _viewingMoveIndex = -1;
+    });
+  }
+
   void _onSquareTapped(BoardSquare square) async {
-    if (!isGameActive || _isRollingSide || board.currentTurn != myColor) return;
+    if (!isGameActive || _isRollingSide || myColor == null) return;
+    if (_viewingMoveIndex != -1) return;
 
     final pieceAtSquare = board.getPiece(square);
+
+    // During opponent's turn, allow storing/clearing a premove
+    if (board.currentTurn != myColor) {
+      if (selectedSquare != null) {
+        final selectedPiece = board.getPiece(selectedSquare!);
+        if (square == selectedSquare) {
+          setState(() {
+            selectedSquare = null;
+            legalMovesForSelected = [];
+            _clearPremove();
+          });
+          return;
+        }
+        if (selectedPiece != null &&
+            selectedPiece.color == myColor &&
+            _isPseudoPremoveTarget(selectedPiece, selectedSquare!, square)) {
+          PieceType? promo;
+          final bool isPromoRank =
+              selectedPiece.type == PieceType.pawn &&
+              ((myColor == PieceColor.white && square.rank == 0) ||
+                  (myColor == PieceColor.black && square.rank == 7));
+          if (isPromoRank) {
+            promo = await PawnPromotionDialog.show(context, myColor!);
+            if (!mounted || promo == null) return;
+          }
+          setState(() {
+            _premoveFrom = selectedSquare;
+            _premoveTo = square;
+            _premovePromotion = promo;
+            selectedSquare = null;
+            legalMovesForSelected = [];
+          });
+          return;
+        }
+      }
+
+      if (pieceAtSquare != null && pieceAtSquare.color == myColor) {
+        setState(() {
+          selectedSquare = square;
+          legalMovesForSelected = [];
+        });
+      } else {
+        setState(() {
+          selectedSquare = null;
+          legalMovesForSelected = [];
+          _clearPremove();
+        });
+      }
+      return;
+    }
 
     if (selectedSquare != null) {
       final matchingMoves = legalMovesForSelected
@@ -1077,6 +1224,7 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
         setState(() {
           selectedSquare = null;
           legalMovesForSelected = [];
+          _clearPremove();
         });
         return;
       }
@@ -1130,6 +1278,11 @@ class _OnlinePvPScreenState extends State<OnlinePvPScreen> {
       legalMovesForSelected: legalMovesForSelected,
       isFlipped: isFlipped,
       activeMoveIndex: _viewingMoveIndex,
+      premoveFromSquare: _premoveFrom,
+      premoveToSquare: _premoveTo,
+      draggableColor: myColor,
+      playerColor: myColor,
+      allowPremove: isGameActive && !_isRollingSide && myColor != null,
       topPlayerName: oppLabel,
       bottomPlayerName: _myShortId.isNotEmpty
           ? '$myLabel • $_myShortId'

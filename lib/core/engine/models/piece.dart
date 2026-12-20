@@ -30,6 +30,20 @@ class Piece {
     }
   }
 
+  /// Asset path for the CC0 1.0 RhosGFX vector SVG piece image.
+  String get assetPath {
+    final prefix = color == PieceColor.white ? 'w' : 'b';
+    final code = switch (type) {
+      PieceType.pawn => 'P',
+      PieceType.knight => 'N',
+      PieceType.bishop => 'B',
+      PieceType.rook => 'R',
+      PieceType.queen => 'Q',
+      PieceType.king => 'K',
+    };
+    return 'assets/pieces/$prefix$code.svg';
+  }
+
   String get letter {
     switch (type) {
       case PieceType.pawn:

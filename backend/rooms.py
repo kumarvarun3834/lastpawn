@@ -407,7 +407,12 @@ class GameRoom:
                 }
             return None
 
-    def make_move(self, sender_sid: str, san_or_uci: str) -> Dict[str, Any]:
+    def make_move(
+        self,
+        sender_sid: str,
+        san_or_uci: str,
+        is_premove: bool = False,
+    ) -> Dict[str, Any]:
         """Validates move, updates authoritative clocks, executes move, returns payload."""
         with self.lock:
             if self.status != "ACTIVE":
@@ -456,6 +461,9 @@ class GameRoom:
                 # Start ticking after the very first move so players never lose time to roll animation
                 if self.last_turn_ts_ms is not None:
                     elapsed = max(0, now_ms - self.last_turn_ts_ms)
+                    # Honor instant premoves with 0ms deducted (capped to tight RTT window).
+                    if is_premove and elapsed <= 1500:
+                        elapsed = 0
                     if is_white_turn:
                         self.white_time_ms = max(0, self.white_time_ms - elapsed) + self.increment_ms
                     else:

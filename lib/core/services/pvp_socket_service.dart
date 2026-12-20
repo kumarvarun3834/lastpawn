@@ -446,12 +446,14 @@ class PvPSocketService {
     required String san,
     required String uci,
     required String fen,
+    bool isPremove = false,
   }) {
     _socket?.emit(ApiConfig.eventMakeMove, {
       'roomId': roomId,
       'san': san,
       'uci': uci,
       'fen': fen,
+      if (isPremove) 'isPremove': true,
     });
   }
 

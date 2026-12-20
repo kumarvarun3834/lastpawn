@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/engine/models/piece.dart';
@@ -237,35 +238,25 @@ class GroupedCapturedPiecesWidget extends StatelessWidget {
         children: order.where((t) => grouped.containsKey(t)).map((t) {
           final pieces = grouped[t]!;
           final count = pieces.length;
-          final symbol = pieces.first.symbol;
-          final isPieceWhite = pieces.first.color == PieceColor.white;
+          final assetPath = pieces.first.assetPath;
 
           return Container(
             margin: const EdgeInsets.only(right: 8),
             height: 20,
-            width: 16.0 + ((count - 1) * 7.0),
+            width: 18.0 + ((count - 1) * 8.0),
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 // Grouped pieces stacked side-by-side with slight offset
                 for (int i = 0; i < count; i++)
                   Positioned(
-                    left: i * 7.0,
-                    top: 0,
-                    child: Text(
-                      symbol,
-                      style: TextStyle(
-                        fontSize: 16,
-                        height: 1.0,
-                        color: isPieceWhite ? AppColors.ivory : Colors.black,
-                        shadows: const [
-                          Shadow(
-                            blurRadius: 2.0,
-                            color: Colors.black54,
-                            offset: Offset(1, 1),
-                          ),
-                        ],
-                      ),
+                    left: i * 8.0,
+                    top: 1,
+                    child: SvgPicture.asset(
+                      assetPath,
+                      width: 18,
+                      height: 18,
+                      fit: BoxFit.contain,
                     ),
                   ),
               ],

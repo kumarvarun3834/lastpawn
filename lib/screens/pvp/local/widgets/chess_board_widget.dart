@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/engine/chess_board.dart';
@@ -14,6 +15,12 @@ class ChessBoardWidget extends StatelessWidget {
   final bool inCheck;
   final BoardSquare? wrongFromSquare;
   final BoardSquare? wrongToSquare;
+  final BoardSquare? premoveFromSquare;
+  final BoardSquare? premoveToSquare;
+  final PieceColor? draggableColor;
+  final PieceColor? playerColor;
+  final bool allowPremove;
+  final bool showLastMoves;
   final Function(BoardSquare) onSquareTapped;
 
   const ChessBoardWidget({
@@ -25,11 +32,43 @@ class ChessBoardWidget extends StatelessWidget {
     required this.inCheck,
     this.wrongFromSquare,
     this.wrongToSquare,
+    this.premoveFromSquare,
+    this.premoveToSquare,
+    this.draggableColor,
+    this.playerColor,
+    this.allowPremove = false,
+    this.showLastMoves = true,
     required this.onSquareTapped,
   });
 
+  static const Color _opponentMoveTint = Color(0xFF38BDF8);
+  static const Color _premoveTint = Color(0xFFFB7185);
+
   @override
   Widget build(BuildContext context) {
+    final history = board.moveHistory;
+    final ChessMove? lastMove = showLastMoves && history.isNotEmpty
+        ? history.last
+        : null;
+    final ChessMove? prevMove = showLastMoves && history.length >= 2
+        ? history[history.length - 2]
+        : null;
+
+    final bool lastMoveIsWhite =
+        history.isNotEmpty && (history.length - 1).isEven;
+    final Color lastMoveBaseColor = playerColor == null
+        ? AppColors.gold
+        : (((playerColor == PieceColor.white) == lastMoveIsWhite)
+              ? AppColors.gold
+              : _opponentMoveTint);
+    final Color prevMoveBaseColor = playerColor == null
+        ? _opponentMoveTint
+        : (((playerColor == PieceColor.white) == lastMoveIsWhite)
+              ? _opponentMoveTint
+              : AppColors.gold);
+
+    final PieceColor activeDragColor = draggableColor ?? board.currentTurn;
+
     return AspectRatio(
       aspectRatio: 1.0,
       child: Container(
@@ -71,6 +110,12 @@ class ChessBoardWidget extends StatelessWidget {
 
             final isWrongFrom = wrongFromSquare == square;
             final isWrongTo = wrongToSquare == square;
+            final isPremoveFrom = premoveFromSquare == square;
+            final isPremoveTo = premoveToSquare == square;
+            final isLastFrom = lastMove?.from == square;
+            final isLastTo = lastMove?.to == square;
+            final isPrevFrom = prevMove?.from == square;
+            final isPrevTo = prevMove?.to == square;
 
             Color squareColor = isLightSquare
                 ? AppColors.squareLight
@@ -86,15 +131,55 @@ class ChessBoardWidget extends StatelessWidget {
                 AppColors.error.withAlpha(85),
                 squareColor,
               );
+            } else if (isPremoveTo) {
+              squareColor = Color.alphaBlend(
+                _premoveTint.withAlpha(135),
+                squareColor,
+              );
+            } else if (isPremoveFrom) {
+              squareColor = Color.alphaBlend(
+                _premoveTint.withAlpha(85),
+                squareColor,
+              );
             } else if (isSelected) {
               squareColor = AppColors.squareSelected;
             } else if (isKingInCheck) {
               squareColor = AppColors.checkGlow;
+            } else if (isLastTo) {
+              squareColor = Color.alphaBlend(
+                lastMoveBaseColor.withAlpha(108),
+                squareColor,
+              );
+            } else if (isLastFrom) {
+              squareColor = Color.alphaBlend(
+                lastMoveBaseColor.withAlpha(65),
+                squareColor,
+              );
+            } else if (isPrevTo) {
+              squareColor = Color.alphaBlend(
+                prevMoveBaseColor.withAlpha(78),
+                squareColor,
+              );
+            } else if (isPrevFrom) {
+              squareColor = Color.alphaBlend(
+                prevMoveBaseColor.withAlpha(46),
+                squareColor,
+              );
             }
+
+            final bool canDragThisPiece =
+                piece != null &&
+                (piece.color == board.currentTurn ||
+                    (allowPremove && piece.color == activeDragColor));
 
             return DragTarget<BoardSquare>(
               onWillAcceptWithDetails: (details) {
                 final fromSquare = details.data;
+                if (fromSquare == square) return false;
+                if (allowPremove && board.currentTurn != activeDragColor) {
+                  final dragged = board.getPiece(fromSquare);
+                  return dragged != null && dragged.color == activeDragColor;
+                }
                 final legalMoves = board.getLegalMoves(fromSquare);
                 return legalMoves.any((m) => m.to == square);
               },
@@ -107,7 +192,15 @@ class ChessBoardWidget extends StatelessWidget {
                 return GestureDetector(
                   onTap: () => onSquareTapped(square),
                   child: Container(
-                    color: squareColor,
+                    decoration: BoxDecoration(
+                      color: squareColor,
+                      border: (isPremoveFrom || isPremoveTo)
+                          ? Border.all(
+                              color: _premoveTint.withAlpha(220),
+                              width: 1.5,
+                            )
+                          : null,
+                    ),
                     child: Stack(
                       children: [
                         if (gridFile == 0)
@@ -141,77 +234,40 @@ class ChessBoardWidget extends StatelessWidget {
                             ),
                           ),
                         if (piece != null)
-                          Center(
-                            child: piece.color == board.currentTurn
-                                ? Draggable<BoardSquare>(
-                                    data: square,
-                                    feedback: Material(
-                                      color: Colors.transparent,
-                                      child: Text(
-                                        piece.symbol,
-                                        style: TextStyle(
-                                          fontSize: 48,
-                                          color: piece.color == PieceColor.white
-                                              ? AppColors.ivory
-                                              : Colors.black,
-                                          shadows: const [
-                                            Shadow(
-                                              blurRadius: 6.0,
-                                              color: Colors.black54,
-                                              offset: Offset(2, 3),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    childWhenDragging: Opacity(
-                                      opacity: 0.3,
-                                      child: Text(
-                                        piece.symbol,
-                                        style: TextStyle(
-                                          fontSize: 36,
-                                          height: 1.0,
-                                          color: piece.color == PieceColor.white
-                                              ? AppColors.ivory
-                                              : Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      piece.symbol,
-                                      style: TextStyle(
-                                        fontSize: 36,
-                                        height: 1.0,
-                                        color: piece.color == PieceColor.white
-                                            ? AppColors.ivory
-                                            : Colors.black,
-                                        shadows: const [
-                                          Shadow(
-                                            blurRadius: 3.0,
-                                            color: Colors.black45,
-                                            offset: Offset(1, 2),
+                          Positioned.fill(
+                            child: Padding(
+                              padding: const EdgeInsets.all(3),
+                              child: canDragThisPiece
+                                  ? Draggable<BoardSquare>(
+                                      data: square,
+                                      feedback: Material(
+                                        color: Colors.transparent,
+                                        child: SizedBox(
+                                          width: 58,
+                                          height: 58,
+                                          child: SvgPicture.asset(
+                                            piece.assetPath,
+                                            fit: BoxFit.contain,
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    piece.symbol,
-                                    style: TextStyle(
-                                      fontSize: 36,
-                                      height: 1.0,
-                                      color: piece.color == PieceColor.white
-                                          ? AppColors.ivory
-                                          : Colors.black,
-                                      shadows: const [
-                                        Shadow(
-                                          blurRadius: 3.0,
-                                          color: Colors.black45,
-                                          offset: Offset(1, 2),
                                         ),
-                                      ],
+                                      ),
+                                      childWhenDragging: Opacity(
+                                        opacity: 0.3,
+                                        child: SvgPicture.asset(
+                                          piece.assetPath,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                      child: SvgPicture.asset(
+                                        piece.assetPath,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    )
+                                  : SvgPicture.asset(
+                                      piece.assetPath,
+                                      fit: BoxFit.contain,
                                     ),
-                                  ),
+                            ),
                           ),
                         if (isWrongTo)
                           Positioned(
@@ -239,6 +295,16 @@ class ChessBoardWidget extends StatelessWidget {
                                 size: 12,
                                 color: AppColors.ivory,
                               ),
+                            ),
+                          ),
+                        if (isPremoveTo)
+                          const Positioned(
+                            top: 2,
+                            right: 2,
+                            child: Icon(
+                              Icons.bolt_rounded,
+                              size: 13,
+                              color: Colors.white,
                             ),
                           ),
                         if (isLegalTarget)

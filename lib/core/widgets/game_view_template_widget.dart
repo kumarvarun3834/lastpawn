@@ -35,6 +35,11 @@ class GameViewTemplateWidget extends StatelessWidget {
   final bool showSideMoveLogWhenWide;
   final bool showBottomMoveTicker;
   final bool? isUntimed;
+  final BoardSquare? premoveFromSquare;
+  final BoardSquare? premoveToSquare;
+  final PieceColor? draggableColor;
+  final PieceColor? playerColor;
+  final bool allowPremove;
 
   final Function(BoardSquare) onSquareTapped;
   final Function(int) onSelectMove;
@@ -70,6 +75,11 @@ class GameViewTemplateWidget extends StatelessWidget {
     this.showSideMoveLogWhenWide = true,
     this.showBottomMoveTicker = true,
     this.isUntimed,
+    this.premoveFromSquare,
+    this.premoveToSquare,
+    this.draggableColor,
+    this.playerColor,
+    this.allowPremove = false,
     required this.onSquareTapped,
     required this.onSelectMove,
     required this.onStepBack,
@@ -241,6 +251,13 @@ class GameViewTemplateWidget extends StatelessWidget {
               legalMovesForSelected: legalMovesForSelected,
               isFlipped: isFlipped,
               inCheck: activeBoard.isInCheck(activeBoard.currentTurn),
+              premoveFromSquare: activeMoveIndex == -1
+                  ? premoveFromSquare
+                  : null,
+              premoveToSquare: activeMoveIndex == -1 ? premoveToSquare : null,
+              draggableColor: draggableColor,
+              playerColor: playerColor,
+              allowPremove: allowPremove && activeMoveIndex == -1,
               onSquareTapped: onSquareTapped,
             ),
           ),
