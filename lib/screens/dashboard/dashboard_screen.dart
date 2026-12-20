@@ -64,6 +64,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   BotPreflightState _preflightState = const BotPreflightState();
   int _lastHandledMatchStartCount = 0;
   bool _wasMatchRunning = false;
+  DashboardPanelRoute _lastRoute = DashboardPanelRoute.home;
   int _matchEpoch = 0;
 
   // Quick Play Inline State (Rendered Directly on Screen)
@@ -77,6 +78,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final nav = NavigationStateProvider();
     _wasMatchRunning = nav.isMatchRunning;
     _lastHandledMatchStartCount = nav.matchStartCount;
+    _lastRoute = nav.currentRoute;
     nav.addListener(_onNavStateChanged);
     if (nav.isMatchRunning) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -96,6 +98,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _onNavStateChanged() {
     if (!mounted) return;
     final nav = NavigationStateProvider();
+    final bool crossedPuzzles =
+        _lastRoute == DashboardPanelRoute.puzzles ||
+        nav.currentRoute == DashboardPanelRoute.puzzles;
+    final bool routeChanged = nav.currentRoute != _lastRoute;
+    _lastRoute = nav.currentRoute;
+
     if (nav.isMatchRunning &&
         nav.matchStartCount != _lastHandledMatchStartCount) {
       _lastHandledMatchStartCount = nav.matchStartCount;
@@ -115,6 +123,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _timeoutLoserColor = null;
         _activeMatchRecorded = false;
       });
+    } else if (routeChanged && crossedPuzzles) {
+      setState(() {});
     }
   }
 
@@ -855,6 +865,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             if (isWideScreen) {
               final navProvider = NavigationStateProvider();
+              if (navProvider.currentRoute == DashboardPanelRoute.puzzles) {
+                return PuzzlesMapScreen(
+                  splitWorkspace: true,
+                  onOpenDrawer: widget.onOpenDrawer,
+                  onBackToPlayHub: () => navProvider.selectNavTab(0),
+                );
+              }
               final bool isMatch = navProvider.isMatchRunning;
               final bool isBotMatch =
                   isMatch && navProvider.activeMatchMode == GameModeType.bot;

@@ -12,6 +12,8 @@ class ChessBoardWidget extends StatelessWidget {
   final List<ChessMove> legalMovesForSelected;
   final bool isFlipped;
   final bool inCheck;
+  final BoardSquare? wrongFromSquare;
+  final BoardSquare? wrongToSquare;
   final Function(BoardSquare) onSquareTapped;
 
   const ChessBoardWidget({
@@ -21,6 +23,8 @@ class ChessBoardWidget extends StatelessWidget {
     required this.legalMovesForSelected,
     required this.isFlipped,
     required this.inCheck,
+    this.wrongFromSquare,
+    this.wrongToSquare,
     required this.onSquareTapped,
   });
 
@@ -65,11 +69,24 @@ class ChessBoardWidget extends StatelessWidget {
                 piece.type == PieceType.king &&
                 piece.color == board.currentTurn;
 
+            final isWrongFrom = wrongFromSquare == square;
+            final isWrongTo = wrongToSquare == square;
+
             Color squareColor = isLightSquare
                 ? AppColors.squareLight
                 : AppColors.squareDark;
 
-            if (isSelected) {
+            if (isWrongTo) {
+              squareColor = Color.alphaBlend(
+                AppColors.error.withAlpha(145),
+                squareColor,
+              );
+            } else if (isWrongFrom) {
+              squareColor = Color.alphaBlend(
+                AppColors.error.withAlpha(85),
+                squareColor,
+              );
+            } else if (isSelected) {
               squareColor = AppColors.squareSelected;
             } else if (isKingInCheck) {
               squareColor = AppColors.checkGlow;
@@ -195,6 +212,34 @@ class ChessBoardWidget extends StatelessWidget {
                                       ],
                                     ),
                                   ),
+                          ),
+                        if (isWrongTo)
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: AppColors.error,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.ivory,
+                                  width: 1.2,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black54,
+                                    blurRadius: 3,
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 12,
+                                color: AppColors.ivory,
+                              ),
+                            ),
                           ),
                         if (isLegalTarget)
                           Center(
