@@ -7,6 +7,7 @@ import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import '../auth/auth_screen.dart';
+import '../auth/email_verification_screen.dart';
 import '../main_navigation_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -73,18 +74,34 @@ class _SplashScreenState extends State<SplashScreen>
     _controller.forward();
     FirebaseHelper().ensureAuthenticated();
 
-    // Launch AuthScreen ONLY on 1st time start; subsequent launches go directly to MainNavigationScreen
+    // Gate unverified email/password accounts before entering the app.
+    // Otherwise launch AuthScreen on 1st start and MainNavigationScreen thereafter.
     Timer(const Duration(milliseconds: 1200), () async {
       if (!mounted) return;
 
       final prefs = await SharedPreferences.getInstance();
       final bool hasSeenAuth = prefs.getBool('has_seen_auth_screen') ?? false;
 
-      Widget initialScreen = const MainNavigationScreen();
+      if (FirebaseHelper().requiresEmailVerification) {
+        try {
+          await FirebaseHelper().checkEmailVerification().timeout(
+            const Duration(seconds: 3),
+          );
+        } catch (_) {
+          // Keep user on verification screen if offline or timed out.
+        }
+      }
 
-      if (!hasSeenAuth) {
+      if (!mounted) return;
+
+      final Widget initialScreen;
+      if (FirebaseHelper().requiresEmailVerification) {
+        initialScreen = const EmailVerificationScreen(emailSentOnEntry: false);
+      } else if (!hasSeenAuth) {
         await prefs.setBool('has_seen_auth_screen', true);
         initialScreen = const AuthScreen();
+      } else {
+        initialScreen = const MainNavigationScreen();
       }
 
       if (!mounted) return;
