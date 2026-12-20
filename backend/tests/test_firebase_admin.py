@@ -127,9 +127,10 @@ class TestFirebaseAdminService(unittest.TestCase):
             )
             self.assertEqual(r.status_code, 403)
 
+        import engine_routes
         with patch.object(fb_service, "is_firebase_enabled", return_value=True), \
              patch.object(fb_service, "verify_id_token", return_value={"uid": "player1", "firebase": {"sign_in_provider": "password"}}), \
-             patch.object(backend_app, "record_match_and_update_stats", return_value={"matchId": "m1", "statsUpdates": {}}) as mock_save:
+             patch.object(engine_routes, "record_match_and_update_stats", return_value={"matchId": "m1", "statsUpdates": {}}) as mock_save:
             r = client.post(
                 "/api/v1/matches/record",
                 headers={"Authorization": "Bearer fake-token"},
@@ -227,6 +228,36 @@ class TestFirebaseAdminService(unittest.TestCase):
         # Shared match still referenced by u2: moves kept intact
         shared_match_ref.delete.assert_not_called()
         shared_match_ref.update.assert_not_called()
+
+    def test_short_id_and_search_prefixes(self):
+        sid = fb_service.compute_short_id("abc123def456")
+        self.assertEqual(sid, "LP-ABC123DE")
+        prefixes = fb_service.build_search_prefixes(name="Aarav Sharma", username="aarav_s", uid="abc123def456")
+        self.assertIn("a", prefixes)
+        self.assertIn("aarav", prefixes)
+        self.assertIn("sharma", prefixes)
+        self.assertIn("abc123de", prefixes)
+
+    def test_social_endpoints_auth_and_rate_limit(self):
+        import social_routes
+        client = backend_app.app.test_client()
+        with patch.object(fb_service, "is_firebase_enabled", return_value=True), \
+             patch.object(fb_service, "verify_id_token", return_value={"uid": "u1", "firebase": {"sign_in_provider": "password"}}), \
+             patch.object(social_routes, "send_friend_request", return_value={"status": "PENDING", "requestId": "u1__u2", "fromName": "U1"}) as mock_req, \
+             patch.object(social_routes, "search_players", return_value=[{"uid": "u2", "name": "Two", "shortId": "LP-U2"}]) as mock_search:
+            rs = client.get("/api/v1/players/search?q=two", headers={"Authorization": "Bearer fake"})
+            self.assertEqual(rs.status_code, 200)
+            self.assertEqual(rs.get_json()["count"], 1)
+            mock_search.assert_called_once()
+
+            rf = client.post(
+                "/api/v1/friends/request",
+                headers={"Authorization": "Bearer fake"},
+                json={"toUid": "u2", "source": "match"},
+            )
+            self.assertEqual(rf.status_code, 201)
+            self.assertEqual(rf.get_json()["requestId"], "u1__u2")
+            mock_req.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config/app_defaults.dart';
 import '../core/providers/navigation_state_provider.dart';
 import '../core/services/firebase_helper.dart';
+import '../core/services/friends_service.dart';
+import '../core/services/presence_heartbeat_service.dart';
+import '../core/services/pvp_socket_service.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/app_logo.dart';
 import 'auth/widgets/auth_prompt_dialog.dart';
 import 'bot/bot_roster_screen.dart';
 import 'dashboard/dashboard_screen.dart';
+import 'friends/friends_screen.dart';
 import 'learn/learn_tab_screen.dart';
+import 'notifications/notifications_sheet.dart';
 import 'profile/profile_tab_screen.dart';
 import 'puzzles/puzzles_map_screen.dart';
 import 'settings/settings_screen.dart';
@@ -25,6 +32,76 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   int _currentIndex = 0;
+  StreamSubscription? _friendReqSub;
+  StreamSubscription? _inviteSub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!FirebaseHelper().isAnonymous) {
+      PresenceHeartbeatService().start();
+    }
+    _friendReqSub = PvPSocketService().onFriendRequestReceived.listen((data) {
+      if (!mounted) return;
+      final fromName = (data['fromName'] as String?) ?? 'A player';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$fromName sent you a friend request'),
+          action: SnackBarAction(
+            label: 'VIEW',
+            textColor: AppColors.gold,
+            onPressed: () => NotificationsSheet.show(context),
+          ),
+        ),
+      );
+      PresenceHeartbeatService().sendPing();
+    });
+    _inviteSub = PvPSocketService().onMatchInviteReceived.listen((data) {
+      if (!mounted) return;
+      final fromName = (data['fromName'] as String?) ?? 'A friend';
+      final tc = (data['timeControl'] as String?) ?? '10+0';
+      final inviteId = (data['inviteId'] as String?) ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          backgroundColor: AppColors.surfaceCard,
+          content: Text(
+            '$fromName challenged you ($tc)',
+            style: const TextStyle(color: Colors.white),
+          ),
+          action: SnackBarAction(
+            label: 'ACCEPT',
+            textColor: AppColors.gold,
+            onPressed: () async {
+              if (inviteId.isEmpty) {
+                NotificationsSheet.show(context);
+                return;
+              }
+              final res = await FriendsService().respondMatchInvite(
+                inviteId: inviteId,
+                action: 'accept',
+                socketId: PvPSocketService().socketId,
+              );
+              if (!mounted) return;
+              if (res['status'] == 'ACCEPTED') {
+                openAcceptedInviteMatch(context, res);
+              } else {
+                NotificationsSheet.show(context);
+              }
+            },
+          ),
+        ),
+      );
+      PresenceHeartbeatService().sendPing();
+    });
+  }
+
+  @override
+  void dispose() {
+    _friendReqSub?.cancel();
+    _inviteSub?.cancel();
+    super.dispose();
+  }
 
   void _openDrawer() {
     _scaffoldKey.currentState?.openDrawer();
@@ -68,6 +145,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(builder: (context) => const PuzzlesMapScreen()),
+      );
+    } else if (index == 7) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const FriendsScreen()),
       );
     } else {
       setState(() => _currentIndex = index == 5 ? 2 : index);
@@ -235,6 +317,40 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                           isDrawer: isDrawer,
                           isSplitScreen: isSplitScreen,
                         ),
+                      ),
+
+                      const SizedBox(height: 14),
+                      _buildGroupLabel('SOCIAL'),
+                      _buildNavItem(
+                        icon: Icons.people_outline,
+                        activeIcon: Icons.people,
+                        label: 'Friends',
+                        isSelected: activeIndex == 7,
+                        onTap: () => _selectTab(
+                          7,
+                          isDrawer: isDrawer,
+                          isSplitScreen: isSplitScreen,
+                        ),
+                      ),
+                      ListenableBuilder(
+                        listenable: PresenceHeartbeatService(),
+                        builder: (context, _) {
+                          final totalUnread =
+                              PresenceHeartbeatService().pendingRequests +
+                              PresenceHeartbeatService().pendingInvites;
+                          return _buildNavItem(
+                            icon: Icons.notifications_outlined,
+                            activeIcon: Icons.notifications,
+                            label: totalUnread > 0
+                                ? 'Alerts ($totalUnread)'
+                                : 'Notifications',
+                            isSelected: false,
+                            onTap: () {
+                              if (isDrawer) Navigator.pop(context);
+                              NotificationsSheet.show(context);
+                            },
+                          );
+                        },
                       ),
 
                       const SizedBox(height: 14),

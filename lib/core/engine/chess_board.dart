@@ -15,6 +15,16 @@ class ChessBoard {
     reset();
   }
 
+  /// Creates an empty 8x8 board (used during pre-match unified color roll).
+  ChessBoard.empty() {
+    grid = List.generate(8, (_) => List.filled(8, null));
+    currentTurn = PieceColor.white;
+    enPassantTarget = null;
+    moveHistory = [];
+    capturedWhitePieces = [];
+    capturedBlackPieces = [];
+  }
+
   void reset() {
     grid = List.generate(8, (_) => List.filled(8, null));
     currentTurn = PieceColor.white;
