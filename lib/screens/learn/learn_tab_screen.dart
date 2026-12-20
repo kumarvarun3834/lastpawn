@@ -9,28 +9,32 @@ class LearnTabScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
+
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 44,
-        leading: IconButton(
-          iconSize: 20,
-          icon: const Icon(Icons.menu, color: AppColors.gold),
-          onPressed: () {
-            debugPrint('[DEV CLICK] Hamburger menu clicked in Learn');
-            onOpenDrawer?.call();
-          },
-        ),
-        title: const Text(
-          'LEARN & TRAIN',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppColors.gold,
-            letterSpacing: 1.2,
-          ),
-        ),
-        backgroundColor: AppColors.surfaceDark,
-      ),
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              toolbarHeight: 44,
+              leading: IconButton(
+                iconSize: 20,
+                icon: const Icon(Icons.menu, color: AppColors.gold),
+                onPressed: () {
+                  debugPrint('[DEV CLICK] Hamburger menu clicked in Learn');
+                  onOpenDrawer?.call();
+                },
+              ),
+              title: const Text(
+                'LEARN & TRAIN',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.gold,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              backgroundColor: AppColors.surfaceDark,
+            ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {

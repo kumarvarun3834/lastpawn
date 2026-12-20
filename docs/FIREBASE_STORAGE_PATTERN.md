@@ -30,7 +30,7 @@ Primary document containing player identity, user handle, Elo rating, rank tier,
   "username": "player_abc123",
   "bio": "Chess enthusiast climbing the ranks",
   "avatarUrl": "https://example.com/avatar.jpg",
-  "elo": 1200,
+  "elo": 0,
   "rank": "UNRANKED",
   "totalMatches": 0,
   "wins": 0,
@@ -50,7 +50,7 @@ Primary document containing player identity, user handle, Elo rating, rank tier,
 | `username` | **User Managed** | `String` | Unique Handle / Handle (Editable by User, e.g. `player_abc123`) |
 | `bio` | **User Managed** | `String` | Personal bio (Editable by User) |
 | `avatarUrl` | **User Managed** | `String` | Profile photo / avatar URL (Editable by User) |
-| `elo` | **Backend Managed** | `Number (int)` | Player's Elo rating (Clamped 400 - 3500) |
+| `elo` | **Backend Managed** | `Number (int)` | Player's Elo rating (Clamped 0 - 3500) |
 | `rank` | **Backend Managed** | `String` | Rank Tier (`UNRANKED`, `SILVER I`, `GOLD II`, `DIAMOND`, `MASTER`, `GRANDMASTER`) |
 | `totalMatches` | **Backend Managed** | `Number (int)` | Total completed games |
 | `wins` | **Backend Managed** | `Number (int)` | Total victories |

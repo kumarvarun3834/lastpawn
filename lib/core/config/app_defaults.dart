@@ -11,9 +11,9 @@ class AppDefaults {
   // Fresh Player Profile & Initial Stats Defaults
   static const String playerName = 'Player';
   static const String playerId = '#PAWN-0001';
-  static const int playerElo = 1200;
+  static const int playerElo = 0;
   static const String playerRank = 'UNRANKED';
-  static const String miniCardStats = '1200 Elo • 0.0% Win';
+  static const String miniCardStats = '0 Elo • 0.0% Win';
   static const int totalMatches = 0;
   static const String winRate = '0.0%';
   static const int totalWins = 0;

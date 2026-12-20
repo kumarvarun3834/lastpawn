@@ -1,6 +1,6 @@
 # LastPawn Backend API & WebSocket Specification
 
-This document details the REST API endpoints, Socket.IO WebSocket events, request/response contracts, and authentication specifications for the **LastPawn** real-time chess platform.
+This document details the REST API endpoints, Socket.IO WebSocket events, and request/response contracts for the **LastPawn** real-time chess backend (`backend/` / Hugging Face Docker Space).
 
 ---
 
@@ -8,36 +8,47 @@ This document details the REST API endpoints, Socket.IO WebSocket events, reques
 
 | Environment | Base HTTP URL | Base WebSocket URL |
 | :--- | :--- | :--- |
-| **Production (Hosted)** | `https://tempo127-lastpawn.hf.space` | `wss://tempo127-lastpawn.hf.space` |
+| **Production Primary (Fly.io)** | `https://lastpawn-api.fly.dev` | `wss://lastpawn-api.fly.dev` |
+| **Production Secondary (Railway)** | `https://lastpawn-api-production.up.railway.app` | `wss://lastpawn-api-production.up.railway.app` |
+| **Production Backup (Render)** | `https://lastpawn-api.onrender.com` *(from `varun3834/lastpawn-backend`)* | `wss://lastpawn-api.onrender.com` |
 | **Local Development** | `http://10.0.2.2:7860` (Android) / `http://localhost:7860` (Desktop/Web) | `ws://10.0.2.2:7860` / `ws://localhost:7860` |
 
-* **Protocol & Transports:** Socket.IO v4+ using `['polling', 'websocket']` transports (required for Cloudflare / Hugging Face Spaces proxy support).
+* **Failover:** `ChessApiService` and `PvPSocketService` automatically try Fly.io -> Railway -> Render on connection error, timeout, HTTP `402`/`404`/`5xx`. Override URLs with `--dart-define=FLY_BACKEND_URL=...`, `--dart-define=RAILWAY_BACKEND_URL=...`, or `--dart-define=RENDER_BACKEND_URL=...`.
+* **Protocol & Transports:** Socket.IO v4+ using `['websocket']` transport.
 
 ---
 
-## 2. REST API Endpoints
+## 2. REST API Endpoints (Implemented)
 
-### 2.1 Health Check
-Check server and Stockfish engine availability.
+### 2.1 Server Health Check
+Returns live server health, Stockfish binary availability, active room count, API version, and UTC timestamp. Both `/` and `/health` return the same JSON payload (no web frontend is hosted on the backend Space).
 
-* **URL:** `/health`
+* **URLs:** `/` and `/health`
 * **Method:** `GET`
 * **Auth Required:** No
 
 #### Response `200 OK`
 ```json
 {
-  "status": "ok",
+  "status": "UP",
+  "name": "Last Pawn Real-Time Backend API",
   "version": "1.0.0",
-  "stockfish": true,
-  "timestamp": "2025-02-23T12:00:00Z"
+  "engine": "Stockfish UCI (Python-Chess)",
+  "stockfishAvailable": true,
+  "activeRooms": 0,
+  "timestamp": "2026-12-20T04:10:00Z",
+  "endpoints": {
+    "health": "/health",
+    "botMove": "POST /api/v1/bot/move",
+    "analyze": "POST /api/v1/analyze"
+  }
 }
 ```
 
 ---
 
 ### 2.2 Stockfish Bot Move Generation
-Request the Stockfish engine to generate the next move for a given board position.
+Request a personality-driven Stockfish move for a given board position.
 
 * **URL:** `/api/v1/bot/move`
 * **Method:** `POST`
@@ -48,245 +59,118 @@ Request the Stockfish engine to generate the next move for a given board positio
 ```json
 {
   "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-  "difficulty": "medium"
+  "difficulty": "medium",
+  "botId": "hex",
+  "timeLimitMs": 800
 }
 ```
 
-* `difficulty` values: `"easy"` (800 Elo), `"medium"` (1400 Elo), `"hard"` (2000 Elo), `"grandmaster"` (2800+ Elo).
+* `difficulty` values (used when `botId` is omitted): `"beginner"` (400 Elo), `"easy"` (800 Elo), `"medium"` (1400 Elo), `"hard"` (2000 Elo), `"expert"` (2400 Elo), `"grandmaster"` (2850 Elo).
+* `botId`: Optional roster bot ID (e.g., `"hex"`, `"pawnster"`, `"the_last_pawn"`). Also accepts `"custom_<elo>_<personality>"`.
+* `timeLimitMs`: Clamped to `[50, 3000]` ms.
 
 #### Response `200 OK`
 ```json
 {
-  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+  "bestMove": "e7e5",
   "san": "e5",
-  "uci": "e7e5",
+  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
   "isCheckmate": false,
-  "isDraw": false
+  "isDraw": false,
+  "botId": "hex",
+  "botName": "Hex",
+  "botElo": 1400,
+  "botState": "Focused",
+  "signature": "...",
+  "weakness": "..."
 }
 ```
 
-#### Error Response `400 Bad Request`
+#### Error Responses `400 Bad Request`
 ```json
-{
-  "code": "INVALID_FEN",
-  "message": "The provided FEN string is invalid or illegal."
-}
+{ "error": "MISSING_FEN", "message": "Parameter 'fen' is required." }
 ```
+Other `error` codes: `INVALID_JSON`, `INVALID_FEN`, `GAME_OVER`, `NO_LEGAL_MOVES`.
 
 ---
 
-### 2.3 Position Analysis
-Evaluate a position and retrieve best line suggestions.
+### 2.3 Post-Match PGN Analysis
+Analyze a full PGN game with single-pass Stockfish evaluation reuse.
 
 * **URL:** `/api/v1/analyze`
 * **Method:** `POST`
 * **Auth Required:** No
+* **Rate Limit:** 3 free analyses per day per `userId` (or client IP via `X-Forwarded-For` when `userId` is omitted). Invalid PGN requests do not consume quota.
 
 #### Request Body
 ```json
 {
-  "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
-  "depth": 15
+  "pgn": "1. e4 e5 2. Nf3 Nc6",
+  "userId": "optional-user-id",
+  "depth": 12
 }
 ```
+
+* `depth`: Clamped to `[1, 18]`.
 
 #### Response `200 OK`
 ```json
 {
-  "evaluation": "+0.45",
-  "bestMove": "b1c3",
-  "pv": ["b1c3", "g8f6", "d2d4"]
+  "status": "SUCCESS",
+  "accuracy": { "white": 92.5, "black": 88.0 },
+  "averageCentipawnLoss": { "white": 15.0, "black": 24.0 },
+  "summary": {
+    "BEST": 2,
+    "EXCELLENT": 1,
+    "GOOD": 1,
+    "INACCURACY": 0,
+    "MISTAKE": 0,
+    "BLUNDER": 0
+  },
+  "evalGraph": [0.25, 0.30, 0.35, 0.40, 0.32],
+  "moves": [
+    { "ply": 1, "turn": "W", "san": "e4", "eval": 0.30, "cpLoss": 0.0, "classification": "BEST" }
+  ]
 }
 ```
+
+#### Error Responses
+* `400 Bad Request`: `INVALID_JSON`, `MISSING_PGN`, `INVALID_PGN`
+* `429 Too Many Requests`: `QUOTA_EXCEEDED`
 
 ---
 
-### 2.4 User Profile & Career Stats
+### 2.4 Planned Endpoints (Not Implemented on Flask Backend)
 
-#### GET `/api/v1/user/profile`
-Retrieve user profile, Elo rating, and rank.
-
-* **Auth Required:** Optional / Bearer Token
-
-##### Response `200 OK`
-```json
-{
-  "id": "#PAWN-0001",
-  "name": "Player",
-  "elo": 1200,
-  "rank": "UNRANKED",
-  "winRate": "0.0%",
-  "totalMatches": 0,
-  "wins": 0,
-  "losses": 0
-}
-```
-
-#### GET `/api/v1/user/matches`
-Retrieve user match history.
-
-##### Response `200 OK`
-```json
-[
-  {
-    "id": "match_9012",
-    "opponent": "KnightRider",
-    "result": "VICTORY",
-    "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6",
-    "timeControl": "10+0 Online",
-    "date": "2025-02-23T14:20:00Z"
-  }
-]
-```
-
-#### GET `/api/v1/leaderboard`
-Retrieve global top players leaderboard.
-
-##### Response `200 OK`
-```json
-[
-  { "rank": 1, "name": "GrandmasterX", "elo": 2850 },
-  { "rank": 2, "name": "DeepPawn", "elo": 2790 }
-]
-```
+The following routes are reserved in `ApiConfig` but are **not** served by the Flask backend; user profiles, stats, and match history are currently handled via **Firebase Firestore**:
+- `GET /api/v1/user/profile`
+- `GET /api/v1/user/stats`
+- `GET /api/v1/user/matches`
+- `GET /api/v1/leaderboard`
 
 ---
 
-## 3. Real-time Multiplayer WebSocket Contract (Socket.IO)
+## 3. Real-Time Multiplayer WebSocket Contract (Socket.IO)
 
-### 3.1 Client -> Server Events (Emitted by Client)
+All event names are **UPPERCASE**.
 
-#### `CREATE_ROOM`
-Create a new online match room.
+### 3.1 Client -> Server Events
 
-```json
-{
-  "displayName": "Player",
-  "timeControl": "10+0",
-  "isRated": true
-}
-```
+* `CREATE_ROOM`: `{ "displayName": "Player", "timeControl": "10+0" }`
+* `JOIN_ROOM`: `{ "roomCode": "PAWN-123456", "displayName": "Player" }` (also accepts `roomId`)
+* `MAKE_MOVE`: `{ "roomId": "PAWN-123456", "san": "e4", "uci": "e2e4", "fen": "..." }`
+* `RESIGN`: `{ "roomId": "PAWN-123456" }`
+* `PING`: `{ "timestamp": 123456789 }`
 
-#### `JOIN_ROOM`
-Join an existing room using a 6-character room code.
+### 3.2 Server -> Client Events
 
-```json
-{
-  "roomId": "ROOM_4892",
-  "displayName": "Player"
-}
-```
-
-#### `MAKE_MOVE`
-Relay a move played on the client chessboard.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "san": "e4",
-  "uci": "e2e4",
-  "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
-}
-```
-
-#### `RESIGN`
-Resign from an ongoing match.
-
-```json
-{
-  "roomId": "ROOM_4892"
-}
-```
-
----
-
-### 3.2 Server -> Client Events (Listened by Client)
-
-#### `ROOM_CREATED`
-Emitted to creator when room is successfully created.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "color": "white"
-}
-```
-
-#### `ROOM_JOINED`
-Emitted to joiner when successfully connected to room.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "color": "black",
-  "opponentName": "Player"
-}
-```
-
-#### `MATCH_STARTED`
-Emitted to both players when match starts.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "whitePlayer": "Player 1",
-  "blackPlayer": "Player 2",
-  "timeControl": "10+0",
-  "timeSeconds": 600
-}
-```
-
-#### `MOVE_RELAYED`
-Broadcasted to opponent when a move is accepted.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "san": "e4",
-  "uci": "e2e4",
-  "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-  "senderSocketId": "socket_abc123"
-}
-```
-
-#### `INVALID_MOVE`
-Emitted to sender if move is rejected by server backend.
-
-```json
-{
-  "message": "Illegal move attempted"
-}
-```
-
-#### `MATCH_ENDED`
-Broadcasted when match concludes.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "winner": "white",
-  "reason": "checkmate"
-}
-```
-* `winner`: `"white"`, `"black"`, or `"draw"`.
-* `reason`: `"checkmate"`, `"resignation"`, `"timeout"`, or `"stalemate"`.
-
-#### `OPPONENT_DISCONNECTED`
-Emitted if opponent disconnects mid-game.
-
-```json
-{
-  "roomId": "ROOM_4892",
-  "message": "Opponent disconnected"
-}
-```
-
-#### `ERROR`
-Emitted on general WebSocket errors.
-
-```json
-{
-  "code": "ROOM_NOT_FOUND",
-  "message": "The specified room code does not exist or has expired."
-}
-```
+* `CONNECTED`: `{ "message": "...", "sid": "..." }`
+* `ROOM_CREATED`: `{ "action": "ROOM_CREATED", "roomId": "PAWN-123456", "assignedColor": "W", "room": { ... } }`
+* `ROOM_JOINED`: `{ "action": "ROOM_JOINED", "roomId": "PAWN-123456", "assignedColor": "B", "opponentName": "..." }`
+* `MATCH_STARTED`: `{ "action": "MATCH_STARTED", "roomId": "PAWN-123456", "initialFen": "...", "currentTurn": "W", "whitePlayer": "...", "blackPlayer": "..." }`
+* `MOVE_RELAYED`: `{ "action": "MOVE_RELAYED", "roomId": "PAWN-123456", "san": "e4", "uci": "e2e4", "fen": "...", "nextTurn": "B", "isCheckmate": false, "isDraw": false, "winner": null }` (`winner` is `"W"`, `"B"`, or `null`)
+* `INVALID_MOVE`: `{ "error": "...", "message": "..." }`
+* `MATCH_ENDED`: `{ "action": "MATCH_ENDED", "roomId": "PAWN-123456", "winner": "W", "reason": "checkmate" | "draw" | "resignation", "finalFen": "..." }`
+* `OPPONENT_DISCONNECTED`: `{ "roomId": "PAWN-123456", "gracePeriodSeconds": 30 }`
+* `PONG`: `{ "timestamp": 123456789 }`
+* `ERROR`: `{ "code": "...", "message": "..." }`

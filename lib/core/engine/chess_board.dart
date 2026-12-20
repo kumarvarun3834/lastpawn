@@ -149,14 +149,30 @@ class ChessBoard {
 
   bool makeMove(ChessMove move) {
     final legalMoves = getLegalMoves(move.from);
-    final validMove = legalMoves.firstWhere(
-      (m) => m.to == move.to,
-      orElse: () => move,
-    );
+    final matches = legalMoves.where((m) => m.to == move.to).toList();
 
-    if (!legalMoves.any((m) => m.to == move.to)) {
+    if (matches.isEmpty) {
       return false;
     }
+
+    final legalMatch = move.promotion != null
+        ? matches.firstWhere(
+            (m) => m.promotion == move.promotion,
+            orElse: () => matches.first,
+          )
+        : matches.first;
+    final validMove = move.san.isNotEmpty && move.san != legalMatch.san
+        ? ChessMove(
+            from: legalMatch.from,
+            to: legalMatch.to,
+            piece: legalMatch.piece,
+            capturedPiece: legalMatch.capturedPiece,
+            promotion: legalMatch.promotion,
+            isEnPassant: legalMatch.isEnPassant,
+            isCastling: legalMatch.isCastling,
+            san: move.san,
+          )
+        : legalMatch;
 
     _applyMoveInternal(validMove);
 
@@ -263,25 +279,35 @@ class ChessBoard {
           }
         }
 
-        // Standard & En Passant Captures
+        // Standard & En Passant Captures / Attacks
         for (final dc in [-1, 1]) {
           final target = BoardSquare(from.rank + direction, from.file + dc);
           if (target.isValid) {
-            final targetPiece = getPiece(target);
-            if (targetPiece != null && targetPiece.color == enemyColor) {
-              _addPawnMove(moves, from, target, piece, targetPiece);
-            } else if (enPassantTarget != null && target == enPassantTarget) {
-              final epCaptured = Piece(type: PieceType.pawn, color: enemyColor);
+            if (ignoreCastling) {
+              // When evaluating attacked squares for king safety / checkmate, pawns control both diagonals
               moves.add(
-                ChessMove(
-                  from: from,
-                  to: target,
-                  piece: piece,
-                  capturedPiece: epCaptured,
-                  isEnPassant: true,
-                  san: '${from.algebraic[0]}x${target.algebraic}',
-                ),
+                ChessMove(from: from, to: target, piece: piece, san: ''),
               );
+            } else {
+              final targetPiece = getPiece(target);
+              if (targetPiece != null && targetPiece.color == enemyColor) {
+                _addPawnMove(moves, from, target, piece, targetPiece);
+              } else if (enPassantTarget != null && target == enPassantTarget) {
+                final epCaptured = Piece(
+                  type: PieceType.pawn,
+                  color: enemyColor,
+                );
+                moves.add(
+                  ChessMove(
+                    from: from,
+                    to: target,
+                    piece: piece,
+                    capturedPiece: epCaptured,
+                    isEnPassant: true,
+                    san: '${from.algebraic[0]}x${target.algebraic}',
+                  ),
+                );
+              }
             }
           }
         }
@@ -600,5 +626,75 @@ class ChessBoard {
     if (parts.length > 1) {
       currentTurn = (parts[1] == 'w') ? PieceColor.white : PieceColor.black;
     }
+  }
+
+  /// Applies a move given in UCI notation (e.g. "e2e4", "e7e8q") and records it in [moveHistory].
+  bool makeMoveFromUci(String uci, {String? sanOverride}) {
+    final trimmed = uci.trim().toLowerCase();
+    if (trimmed.length < 4) return false;
+
+    final fromFile = trimmed.codeUnitAt(0) - 'a'.codeUnitAt(0);
+    final fromRankNum = int.tryParse(trimmed[1]);
+    final toFile = trimmed.codeUnitAt(2) - 'a'.codeUnitAt(0);
+    final toRankNum = int.tryParse(trimmed[3]);
+    if (fromRankNum == null || toRankNum == null) return false;
+
+    final from = BoardSquare(8 - fromRankNum, fromFile);
+    final to = BoardSquare(8 - toRankNum, toFile);
+    if (!from.isValid || !to.isValid) return false;
+
+    PieceType? promotion;
+    if (trimmed.length >= 5) {
+      switch (trimmed[4]) {
+        case 'q':
+          promotion = PieceType.queen;
+          break;
+        case 'r':
+          promotion = PieceType.rook;
+          break;
+        case 'b':
+          promotion = PieceType.bishop;
+          break;
+        case 'n':
+          promotion = PieceType.knight;
+          break;
+      }
+    }
+
+    final legalMoves = getLegalMoves(from);
+    final matches = legalMoves
+        .where(
+          (m) => m.to == to && (promotion == null || m.promotion == promotion),
+        )
+        .toList();
+    if (matches.isEmpty) return false;
+
+    final match = matches.first;
+    final moveToApply = (sanOverride != null && sanOverride.isNotEmpty)
+        ? ChessMove(
+            from: match.from,
+            to: match.to,
+            piece: match.piece,
+            capturedPiece: match.capturedPiece,
+            promotion: match.promotion,
+            isEnPassant: match.isEnPassant,
+            isCastling: match.isCastling,
+            san: sanOverride,
+          )
+        : match;
+
+    return makeMove(moveToApply);
+  }
+
+  /// Returns a new ChessBoard instance reconstructed at a specific move index in history
+  ChessBoard getBoardAtMoveIndex(int moveIndex) {
+    final copy = ChessBoard();
+    if (moveIndex < 0 || moveIndex >= moveHistory.length) {
+      return copy;
+    }
+    for (int i = 0; i <= moveIndex; i++) {
+      copy.makeMove(moveHistory[i]);
+    }
+    return copy;
   }
 }

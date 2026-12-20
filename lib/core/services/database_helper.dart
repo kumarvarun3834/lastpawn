@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'firebase_helper.dart';
+
 /// DatabaseHelper manages local SQLite in-app data storage for LastPawn
 /// (Offline match history, game archives, and user cache).
 class DatabaseHelper {
@@ -39,7 +41,7 @@ class DatabaseHelper {
     debugPrint('[DatabaseHelper] Created local_matches SQLite table');
   }
 
-  /// Insert a match record locally into SQLite
+  /// Insert a match record locally into SQLite (Restricted to signed-in users)
   Future<int> insertLocalMatch({
     required String opponent,
     required String result,
@@ -47,6 +49,13 @@ class DatabaseHelper {
     required String timeControl,
     required String date,
   }) async {
+    if (FirebaseHelper().isAnonymous) {
+      debugPrint(
+        '[DatabaseHelper] Anonymous guest users are not allowed local database storage. Match skipped.',
+      );
+      return -1;
+    }
+
     final db = await database;
     try {
       final id = await db.insert('local_matches', {

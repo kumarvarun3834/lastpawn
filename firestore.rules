@@ -1,38 +1,247 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: admin
+// Document ID: {adminUid} (Firebase Auth UID / UUID hardcoded in DB)
+// Fields (all optional for compatibility with minimal hardcoded docs):
+//   - name: string (optional, 1..80 chars) - Registered admin display name
+//   - active: bool (optional, defaults to true if omitted) - Active admin toggle
+//   - permissions: list<string> (optional, max 30 items) - Allowed keys:
+//       '*', 'panel.view', 'admins.read', 'admins.write', 'admins.toggle',
+//       'admins.delete', 'permissions.manage', 'backends.read',
+//       'users.read', 'matches.read'
+// Note: Bootstrap the first admin directly in Firebase Console with
+//       { name: "...", active: true, permissions: ["*"] }.
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields (no PII / email stored here):
+//   - uid: string (required, equals userId, 1..128 chars, immutable)
+//   - name: string (required, 1..80 chars)
+//   - username: string (required, 1..40 chars)
+//   - bio: string (required, 0..300 chars)
+//   - avatarUrl: string (required, '' or http/https URL, 0..500 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Subcollection: users/{userId}/matches/{matchId}
+//   - Read-only reference pointers written by backend/Admin SDK.
+//
+// Collection: stats
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, equals userId, 1..128 chars, immutable)
+//   - elo: int/number (required, 0 on initial create)
+//   - rank: string (required, 'UNRANKED' on initial create)
+//   - totalMatches: int/number (required, 0 on initial create)
+//   - wins: int/number (required, 0 on initial create)
+//   - losses: int/number (required, 0 on initial create)
+//   - winRate: string (required, '0.0%' on initial create)
+//   - updatedAt: timestamp (required)
+//
+// Collection: matches/{matchId} and matches/{matchId}/moves/{moveNumber}
+//   - Read-only for authenticated users; writes are backend/Admin SDK only.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 1. User Profiles Collection (`users/{userId}`)
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function adminDocPath(uid) {
+      return /databases/$(database)/documents/admin/$(uid);
+    }
+
+    function isActiveAdmin() {
+      return isAuthenticated() &&
+             exists(adminDocPath(request.auth.uid)) &&
+             get(adminDocPath(request.auth.uid)).data.get('active', true) == true;
+    }
+
+    function hasPermission(perm) {
+      return isActiveAdmin() &&
+             (get(adminDocPath(request.auth.uid)).data.get('permissions', []) is list) &&
+             ('*' in get(adminDocPath(request.auth.uid)).data.get('permissions', []) ||
+              perm in get(adminDocPath(request.auth.uid)).data.get('permissions', []));
+    }
+
+    function isWildcardAdmin() {
+      return hasPermission('*');
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUrlOrEmpty(url) {
+      return url is string &&
+             url.size() <= 500 &&
+             (url == '' || url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function allowedAdminPermissions() {
+      return [
+        '*',
+        'panel.view',
+        'admins.read',
+        'admins.write',
+        'admins.toggle',
+        'admins.delete',
+        'permissions.manage',
+        'backends.read',
+        'users.read',
+        'matches.read'
+      ];
+    }
+
+    function isValidAdmin(data) {
+      return hasOnlyAllowedFields(['name', 'active', 'permissions']) &&
+             (!('name' in data) ||
+              (data.name is string && data.name.size() >= 1 && data.name.size() <= 80)) &&
+             (!('active' in data) || data.active is bool) &&
+             (!('permissions' in data) ||
+              (data.permissions is list &&
+               data.permissions.size() <= 30 &&
+               data.permissions.hasOnly(allowedAdminPermissions())));
+    }
+
+    function canGrantPermissions(targetPerms) {
+      return isWildcardAdmin() ||
+             (hasPermission('permissions.manage') &&
+              !('*' in targetPerms) &&
+              !('permissions.manage' in targetPerms));
+    }
+
+    function isValidAdminUpdate(adminUid) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let targetWasWildcard = '*' in resource.data.get('permissions', []);
+      let nextPerms = request.resource.data.get('permissions', []);
+      let nextActive = request.resource.data.get('active', true);
+
+      return (!targetWasWildcard || isWildcardAdmin()) &&
+             (!changed.hasAny(['name']) || hasPermission('admins.write')) &&
+             (!changed.hasAny(['active']) ||
+              (hasPermission('admins.toggle') &&
+               (nextActive == true || adminUid != request.auth.uid))) &&
+             (!changed.hasAny(['permissions']) ||
+              (canGrantPermissions(nextPerms) &&
+               (adminUid != request.auth.uid || isWildcardAdmin())));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasRequiredFields(['uid', 'name', 'username', 'bio', 'avatarUrl', 'createdAt', 'updatedAt']) &&
+             hasOnlyAllowedFields(['uid', 'name', 'username', 'bio', 'avatarUrl', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 40 &&
+             data.bio is string && data.bio.size() <= 300 &&
+             isValidUrlOrEmpty(data.avatarUrl) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidInitialStats(data, userId) {
+      return hasRequiredFields(['uid', 'elo', 'rank', 'totalMatches', 'wins', 'losses', 'winRate', 'updatedAt']) &&
+             hasOnlyAllowedFields(['uid', 'elo', 'rank', 'totalMatches', 'wins', 'losses', 'winRate', 'updatedAt']) &&
+             data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.elo is number && data.elo == 0 &&
+             data.rank is string && data.rank == 'UNRANKED' &&
+             data.totalMatches is number && data.totalMatches == 0 &&
+             data.wins is number && data.wins == 0 &&
+             data.losses is number && data.losses == 0 &&
+             data.winRate is string && data.winRate == '0.0%' &&
+             data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // 1. Admin Registry (`admin/{adminUid}`)
+    // ===============================================================
+    match /admin/{adminUid} {
+      // Signed-in users can check only their own doc (including deactivated notice).
+      allow get: if isOwner(adminUid) || hasPermission('admins.read');
+      allow list: if hasPermission('admins.read');
+
+      // Only active admins with admins.write can register new admins.
+      allow create: if hasPermission('admins.write') &&
+                       isValidAdmin(request.resource.data) &&
+                       (request.resource.data.get('permissions', []).size() == 0 ||
+                        canGrantPermissions(request.resource.data.get('permissions', [])));
+
+      // Granular update checks per changed field (name, active toggle, permissions).
+      allow update: if isActiveAdmin() &&
+                       isValidAdmin(request.resource.data) &&
+                       isValidAdminUpdate(adminUid);
+
+      // Only active admins with admins.delete can remove other admins (no self-lockout).
+      allow delete: if hasPermission('admins.delete') &&
+                       adminUid != request.auth.uid &&
+                       (!('*' in resource.data.get('permissions', [])) || isWildcardAdmin());
+    }
+
+    // ===============================================================
+    // 2. User Profiles (`users/{userId}`)
+    // ===============================================================
     match /users/{userId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null
-                    && request.auth.uid == userId
-                    && request.resource.data.diff(resource.data).affectedKeys()
-                       .hasOnly(['name', 'username', 'bio', 'avatarUrl', 'updatedAt']);
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       isValidUserProfile(request.resource.data, userId) &&
+                       areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                       request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['name', 'username', 'bio', 'avatarUrl', 'updatedAt']);
       allow delete: if false;
 
       match /matches/{matchId} {
-        allow read: if request.auth != null && request.auth.uid == userId;
+        allow read: if isOwner(userId) || hasPermission('matches.read');
         allow write: if false;
       }
     }
 
-    // 2. Isolated Stats Collection (`stats/{userId}`)
+    // ===============================================================
+    // 3. Isolated Stats (`stats/{userId}`)
+    // ===============================================================
     match /stats/{userId} {
-      allow read: if request.auth != null;
-      // Allow initial creation ONCE for new users, but block all updates (updates done by backend Admin SDK)
-      allow create: if request.auth != null && request.auth.uid == userId;
+      allow read: if isAuthenticated();
+      // Initial creation allowed once with default values; updates restricted to backend Admin SDK.
+      allow create: if isOwner(userId) && isValidInitialStats(request.resource.data, userId);
       allow update, delete: if false;
     }
 
-    // 3. Global Matches Collection (`matches/{matchId}`)
+    // ===============================================================
+    // 4. Global Matches (`matches/{matchId}`)
+    // ===============================================================
     match /matches/{matchId} {
-      allow read: if request.auth != null;
+      allow read: if isAuthenticated();
       allow write: if false;
 
       match /moves/{moveNumber} {
-        allow read: if request.auth != null;
+        allow read: if isAuthenticated();
         allow write: if false;
       }
     }

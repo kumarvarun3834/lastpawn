@@ -18,5 +18,5 @@ COPY . .
 # Hugging Face Spaces default HTTP port is 7860
 EXPOSE 7860
 
-# Run Flask-SocketIO server with Eventlet WSGI worker
-CMD ["gunicorn", "--worker-class", "eventlet", "-w", "1", "--bind", "0.0.0.0:7860", "app:app"]
+# Run Flask-SocketIO server with threaded Gunicorn worker (supports Stockfish subprocesses + WebSockets cleanly)
+CMD ["gunicorn", "--worker-class", "gthread", "-w", "1", "--threads", "100", "--timeout", "120", "--bind", "0.0.0.0:7860", "app:app"]

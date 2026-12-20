@@ -3,13 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/engine/chess_board.dart';
 import '../../core/engine/models/board_square.dart';
 import '../../core/engine/models/chess_move.dart';
+import '../../core/engine/models/game_status.dart';
 import '../../core/engine/models/piece.dart';
+import '../../core/providers/navigation_state_provider.dart';
+import '../../core/services/chess_api_service.dart';
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_logo.dart';
+import '../../core/widgets/game_view_template_widget.dart';
+import '../../core/widgets/match_control_panel_widget.dart';
 import '../auth/widgets/auth_prompt_dialog.dart';
-import '../pvp/local/widgets/chess_board_widget.dart';
+import '../bot/bot_roster_screen.dart';
+import '../learn/learn_tab_screen.dart';
+import '../profile/profile_tab_screen.dart';
 import '../pvp/online/online_pvp_screen.dart';
+import '../settings/settings_screen.dart';
+import '../stats/stats_tab_screen.dart';
 import 'widgets/color_selection_animation_dialog.dart';
 import 'widgets/game_mode_card.dart';
 import 'widgets/game_setup_modal.dart';
@@ -26,9 +35,13 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final ChessApiService _apiService = ChessApiService();
   late ChessBoard _previewBoard;
   BoardSquare? _selectedSquare;
   List<ChessMove> _legalMoves = [];
+  int _viewingMoveIndex = -1; // -1 means live current turn
+  bool _hideGameOverOverlay = false;
+  bool _isBotCalculating = false;
 
   // Quick Play Inline State (Rendered Directly on Screen)
   int _quickPlayMinutes = 5;
@@ -40,7 +53,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _previewBoard = ChessBoard();
   }
 
+  void _triggerActiveBotMove() async {
+    final navProvider = NavigationStateProvider();
+    if (!navProvider.isMatchRunning ||
+        navProvider.activeMatchMode != GameModeType.bot) {
+      return;
+    }
+
+    final botColor = navProvider.activeMatchPlayerColor == PieceColor.white
+        ? PieceColor.black
+        : PieceColor.white;
+
+    if (_previewBoard.currentTurn != botColor) return;
+
+    setState(() => _isBotCalculating = true);
+    final currentFen = _previewBoard.toFen();
+    final result = await _apiService.getBotMove(
+      fen: currentFen,
+      botId: navProvider.activeMatchBotId,
+    );
+
+    if (!mounted) return;
+    setState(() => _isBotCalculating = false);
+
+    if (result.containsKey('san')) {
+      final updatedFen = result['fen'] as String?;
+      final uci = result['bestMove'] as String?;
+      final san = result['san'] as String?;
+      setState(() {
+        final applied =
+            uci != null && _previewBoard.makeMoveFromUci(uci, sanOverride: san);
+        if (!applied && updatedFen != null) {
+          _previewBoard.loadFen(updatedFen);
+        }
+      });
+    }
+  }
+
+  void _resetPreviewBoard() {
+    setState(() {
+      _previewBoard.reset();
+      _selectedSquare = null;
+      _legalMoves = [];
+      _viewingMoveIndex = -1;
+      _hideGameOverOverlay = false;
+    });
+  }
+
   void _onPreviewSquareTapped(BoardSquare square) {
+    if (_viewingMoveIndex != -1) {
+      setState(() => _viewingMoveIndex = -1);
+    }
+
     final piece = _previewBoard.getPiece(square);
     if (_selectedSquare != null) {
       final matchingMove = _legalMoves.firstWhere(
@@ -57,7 +121,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _previewBoard.makeMove(matchingMove);
           _selectedSquare = null;
           _legalMoves = [];
+          _viewingMoveIndex = -1;
+          _hideGameOverOverlay = false;
         });
+
+        final navProvider = NavigationStateProvider();
+        if (navProvider.isMatchRunning &&
+            navProvider.activeMatchMode == GameModeType.bot) {
+          _triggerActiveBotMove();
+        }
         return;
       }
     }
@@ -72,6 +144,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _legalMoves = [];
       });
     }
+  }
+
+  void _onStepBack() {
+    if (_previewBoard.moveHistory.isEmpty) return;
+    setState(() {
+      if (_viewingMoveIndex == -1) {
+        _viewingMoveIndex = _previewBoard.moveHistory.length - 2;
+      } else if (_viewingMoveIndex > 0) {
+        _viewingMoveIndex--;
+      }
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
+  }
+
+  void _onStepForward() {
+    if (_viewingMoveIndex == -1) return;
+    setState(() {
+      if (_viewingMoveIndex < _previewBoard.moveHistory.length - 1) {
+        _viewingMoveIndex++;
+      } else {
+        _viewingMoveIndex = -1;
+      }
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
+  }
+
+  void _onJumpToLive() {
+    setState(() {
+      _viewingMoveIndex = -1;
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
+  }
+
+  void _onSelectMoveIndex(int index) {
+    setState(() {
+      if (index >= _previewBoard.moveHistory.length - 1) {
+        _viewingMoveIndex = -1;
+      } else {
+        _viewingMoveIndex = index;
+      }
+      _selectedSquare = null;
+      _legalMoves = [];
+    });
   }
 
   Widget _inlineSideChoiceChip(String label, String value) {
@@ -121,35 +239,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDesktop = MediaQuery.of(context).size.width >= 1000;
+
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 44,
-        leading: IconButton(
-          iconSize: 20,
-          icon: const Icon(Icons.menu, color: AppColors.gold),
-          onPressed: () {
-            debugPrint('[DEV CLICK] Hamburger menu clicked in Dashboard');
-            widget.onOpenDrawer?.call();
-          },
-        ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            AppLogo(size: 24, showBorder: false),
-            SizedBox(width: 8),
-            Text(
-              'LAST PAWN',
-              style: TextStyle(
-                color: AppColors.gold,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                letterSpacing: 1.2,
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              toolbarHeight: 44,
+              leading: IconButton(
+                iconSize: 20,
+                icon: const Icon(Icons.menu, color: AppColors.gold),
+                onPressed: () {
+                  debugPrint('[DEV CLICK] Hamburger menu clicked in Dashboard');
+                  widget.onOpenDrawer?.call();
+                },
               ),
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  AppLogo(size: 24, showBorder: false),
+                  SizedBox(width: 8),
+                  Text(
+                    'LAST PAWN',
+                    style: TextStyle(
+                      color: AppColors.gold,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: AppColors.surfaceDark,
             ),
-          ],
-        ),
-        backgroundColor: AppColors.surfaceDark,
-      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -216,10 +338,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             spacing: 8,
                             runSpacing: 6,
                             alignment: WrapAlignment.center,
-                            children: [1, 3, 5, 10, 15, 30].map((mins) {
+                            children: [1, 3, 5, 10, 15, 30, 0].map((mins) {
                               final isSelected = _quickPlayMinutes == mins;
+                              final label = mins == 0
+                                  ? '∞ No Limit'
+                                  : '$mins min';
                               return ChoiceChip(
-                                label: Text('$mins min'),
+                                label: Text(label),
                                 selected: isSelected,
                                 selectedColor: AppColors.gold,
                                 backgroundColor: AppColors.backgroundDark,
@@ -302,7 +427,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(height: 16),
 
                   // Game Modes: List View (Computer, Online, Local Play)
-                  _buildGameModes(context),
+                  _buildGameModes(context, isWideScreen),
 
                   const SizedBox(height: 32),
 
@@ -326,28 +451,78 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
 
             if (isWideScreen) {
+              final previewStatus = _previewBoard.getGameStatus();
+              final isCheckmate = previewStatus == GameStatus.checkmate;
+              final isStalemate = previewStatus == GameStatus.stalemate;
+              final bool blackWon =
+                  isCheckmate && _previewBoard.currentTurn == PieceColor.white;
+              final bool whiteWon =
+                  isCheckmate && _previewBoard.currentTurn == PieceColor.black;
+              final String winnerName = blackWon
+                  ? 'BLACK'
+                  : (whiteWon ? 'WHITE' : '');
+
+              final activeBoard = _viewingMoveIndex == -1
+                  ? _previewBoard
+                  : _previewBoard.getBoardAtMoveIndex(_viewingMoveIndex);
+
+              final navProvider = NavigationStateProvider();
+              final bool isMatch = navProvider.isMatchRunning;
+              final String topName = isMatch
+                  ? (navProvider.activeMatchBotId != null
+                        ? '${navProvider.activeMatchBotId!.toUpperCase()} BOT'
+                        : 'Opponent')
+                  : 'Black Player';
+              final String bottomName = isMatch ? 'Player 1' : 'White Player';
+              final int timeSecs = isMatch
+                  ? navProvider.activeMatchTimeSeconds
+                  : 0;
+
               return Row(
                 children: [
-                  // Left Side: Pure 1:1 Chess Board Only (No text, no buttons)
+                  // Left Side: Template Game Board View
                   Expanded(
                     flex: 1,
-                    child: Container(
-                      color: AppColors.backgroundDark,
-                      child: Center(
-                        child: AspectRatio(
-                          aspectRatio: 1.0,
-                          child: ChessBoardWidget(
-                            board: _previewBoard,
-                            selectedSquare: _selectedSquare,
-                            legalMovesForSelected: _legalMoves,
-                            isFlipped: false,
-                            inCheck: _previewBoard.isInCheck(
-                              _previewBoard.currentTurn,
-                            ),
-                            onSquareTapped: _onPreviewSquareTapped,
-                          ),
-                        ),
-                      ),
+                    child: GameViewTemplateWidget(
+                      board: _previewBoard,
+                      selectedSquare: _selectedSquare,
+                      legalMovesForSelected: _legalMoves,
+                      activeMoveIndex: _viewingMoveIndex,
+                      topPlayerName: topName,
+                      bottomPlayerName: bottomName,
+                      topTimeSeconds: timeSecs,
+                      bottomTimeSeconds: timeSecs,
+                      topIsActive: activeBoard.currentTurn == PieceColor.black,
+                      bottomIsActive:
+                          activeBoard.currentTurn == PieceColor.white,
+                      topCapturedPieces: activeBoard.capturedWhitePieces,
+                      bottomCapturedPieces: activeBoard.capturedBlackPieces,
+                      topIsWinner: blackWon,
+                      topIsLoser: whiteWon,
+                      bottomIsWinner: whiteWon,
+                      bottomIsLoser: blackWon,
+                      isGameOver: isCheckmate || isStalemate,
+                      gameOverTitle: isCheckmate
+                          ? 'CHECKMATE! $winnerName WINS 🏆'
+                          : 'STALEMATE! DRAW 🤝',
+                      hideGameOverOverlay: _hideGameOverOverlay,
+                      onSquareTapped: _onPreviewSquareTapped,
+                      onSelectMove: _onSelectMoveIndex,
+                      onStepBack: _onStepBack,
+                      onStepForward: _onStepForward,
+                      onJumpToLive: _onJumpToLive,
+                      onResetBoard: _resetPreviewBoard,
+                      onToggleGameOverOverlay: () {
+                        setState(() {
+                          _hideGameOverOverlay = !_hideGameOverOverlay;
+                        });
+                      },
+                      onBackToHome: isMatch
+                          ? () {
+                              navProvider.endMatch();
+                              _resetPreviewBoard();
+                            }
+                          : null,
                     ),
                   ),
                   const VerticalDivider(
@@ -355,8 +530,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 1,
                     color: AppColors.surfaceCard,
                   ),
-                  // Right Side: Dashboard Home Screen
-                  Expanded(flex: 1, child: dashboardContent),
+                  // Right Side: Match Control Panel (during active gameplay) OR Options Menu (during setup/navigation)
+                  Expanded(
+                    flex: 1,
+                    child: ListenableBuilder(
+                      listenable: NavigationStateProvider(),
+                      builder: (context, _) {
+                        final provider = NavigationStateProvider();
+
+                        if (provider.isMatchRunning) {
+                          final String botName =
+                              provider.activeMatchBotId != null
+                              ? '${provider.activeMatchBotId!.toUpperCase()} BOT'
+                              : 'Opponent';
+
+                          return MatchControlPanelWidget(
+                            opponentName: botName,
+                            opponentElo: 1400,
+                            statusQuote: _isBotCalculating
+                                ? '$botName is calculating...'
+                                : 'Match in progress. Stay focused!',
+                            moveHistory: _previewBoard.moveHistory,
+                            activeMoveIndex: _viewingMoveIndex,
+                            isGameOver: isCheckmate || isStalemate,
+                            resultTitle: isCheckmate
+                                ? '$winnerName WINS 🏆'
+                                : (isStalemate ? 'DRAW 🤝' : null),
+                            onSelectMove: _onSelectMoveIndex,
+                            onStepBack: _onStepBack,
+                            onStepForward: _onStepForward,
+                            onJumpToLive: _onJumpToLive,
+                            onEndMatch: () {
+                              provider.endMatch();
+                              _resetPreviewBoard();
+                            },
+                          );
+                        }
+
+                        switch (provider.currentRoute) {
+                          case DashboardPanelRoute.botRoster:
+                            return BotRosterScreen(
+                              isEmbedded: true,
+                              onClose: () => provider.navigateToHome(),
+                            );
+                          case DashboardPanelRoute.gameSetup:
+                            return GameSetupModal(
+                              mode: provider.selectedMode,
+                              initialBotId: provider.selectedBotId,
+                              isEmbedded: true,
+                              onClose: () {
+                                if (provider.selectedBotId != null) {
+                                  provider.navigateToBotRoster();
+                                } else {
+                                  provider.navigateToHome();
+                                }
+                              },
+                            );
+                          case DashboardPanelRoute.learn:
+                            return LearnTabScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                            );
+                          case DashboardPanelRoute.stats:
+                            return StatsTabScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                            );
+                          case DashboardPanelRoute.profile:
+                            return ProfileTabScreen(
+                              onOpenDrawer: widget.onOpenDrawer,
+                            );
+                          case DashboardPanelRoute.settings:
+                            return const SettingsScreen();
+                          case DashboardPanelRoute.home:
+                            return dashboardContent;
+                        }
+                      },
+                    ),
+                  ),
                 ],
               );
             }
@@ -368,17 +617,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildGameModes(BuildContext context) {
+  Widget _buildGameModes(BuildContext context, bool isWideScreen) {
     var playVsBot = GameModeCard(
       title: 'Play Computer',
-      subtitle: 'Stockfish engine',
+      subtitle: '28 Character Bots (10-2800+ Elo)',
       icon: Icons.smart_toy_outlined,
       layout: GameModeCardLayout.standard,
       onTap: () {
         if (FirebaseHelper().isAnonymous) {
           AuthPromptDialog.show(context, 'Stockfish AI Computer');
         } else {
-          GameSetupModal.show(context, GameModeType.bot);
+          if (isWideScreen) {
+            NavigationStateProvider().navigateToBotRoster();
+          } else {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const BotRosterScreen()),
+            );
+          }
         }
       },
     );
@@ -392,7 +648,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (FirebaseHelper().isAnonymous) {
           AuthPromptDialog.show(context, 'Online Multiplayer');
         } else {
-          GameSetupModal.show(context, GameModeType.online);
+          if (isWideScreen) {
+            NavigationStateProvider().openGameSetup(GameModeType.online);
+          } else {
+            GameSetupModal.show(context, GameModeType.online);
+          }
         }
       },
     );
@@ -403,7 +663,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.people_outline,
       layout: GameModeCardLayout.standard,
       onTap: () {
-        GameSetupModal.show(context, GameModeType.local);
+        if (isWideScreen) {
+          NavigationStateProvider().openGameSetup(GameModeType.local);
+        } else {
+          GameSetupModal.show(context, GameModeType.local);
+        }
       },
     );
 

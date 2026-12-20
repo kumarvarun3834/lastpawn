@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/firebase_helper.dart';
 import '../../core/theme/app_colors.dart';
@@ -72,14 +73,21 @@ class _SplashScreenState extends State<SplashScreen>
     _controller.forward();
     FirebaseHelper().ensureAuthenticated();
 
-    // Navigate to AuthScreen for 1st time start / guest, or MainNavigationScreen if signed in
-    Timer(const Duration(milliseconds: 2600), () {
+    // Launch AuthScreen ONLY on 1st time start; subsequent launches go directly to MainNavigationScreen
+    Timer(const Duration(milliseconds: 2600), () async {
       if (!mounted) return;
 
-      final bool isFullUser = !FirebaseHelper().isAnonymous;
-      final Widget initialScreen = isFullUser
-          ? const MainNavigationScreen()
-          : const AuthScreen();
+      final prefs = await SharedPreferences.getInstance();
+      final bool hasSeenAuth = prefs.getBool('has_seen_auth_screen') ?? false;
+
+      Widget initialScreen = const MainNavigationScreen();
+
+      if (!hasSeenAuth) {
+        await prefs.setBool('has_seen_auth_screen', true);
+        initialScreen = const AuthScreen();
+      }
+
+      if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
